@@ -1,0 +1,108 @@
+plugins {
+    id 'fabric-loom' version '1.11.8'
+    // Nécessaire pour que Loom remappe les métadonnées Kotlin de Cobblemon (sinon crash au lancement en dev)
+    id 'org.jetbrains.kotlin.jvm' version '2.4.20'
+    id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+    exclusiveContent {
+        forRepository { maven { name = 'Modrinth'; url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+}
+
+sourceSets {
+    // Tests en jeu automatiques (Fabric GameTest) : serveur sans écran, lancé par la CI à chaque push.
+    gametest {
+        compileClasspath += main.compileClasspath + main.output
+        runtimeClasspath += main.runtimeClasspath + main.output
+    }
+}
+
+loom {
+    splitEnvironmentSourceSets()
+
+    mods {
+        "cobblemonmanhunt" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+        "cobblemonmanhunt-gametest" {
+            sourceSet sourceSets.gametest
+        }
+    }
+
+    runs {
+        gametest {
+            server()
+            name "Game Test"
+            vmArg "-Dfabric-api.gametest"
+            vmArg "-Dfabric-api.gametest.report-file=${project.layout.buildDirectory.get().asFile}/gametest/junit.xml"
+            runDir "build/gametest"
+            source sourceSets.gametest
+        }
+    }
+}
+
+configurations {
+    devServerExtra
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    modImplementation "net.fabricmc:fabric-language-kotlin:${project.kotlin_loader_version}"
+    modImplementation "maven.modrinth:cobblemon:${project.cobblemon_version}"
+    // Mega Showdown : facultatif (méga-évolutions), fourni par le modpack.
+    modCompileOnly "maven.modrinth:cobblemon-mega-showdown:${project.mega_showdown_version}"
+    // Cobblemon 1.8 embarque GraalVM (combats Showdown) dans ses jars imbriqués, que le mode dev ne charge pas :
+    // on les ajoute au lancement en dev seulement (rien de plus dans notre jar).
+    localRuntime "org.graalvm.sdk:graal-sdk:22.3.0"
+    localRuntime "org.graalvm.js:js:22.3.0"
+    localRuntime "org.graalvm.truffle:truffle-api:22.3.0"
+    localRuntime "org.graalvm.regex:regex:22.3.0"
+    localRuntime "com.ibm.icu:icu4j:71.1"
+    // icu4j est une bibliothèque « client » de Minecraft : Loom l'enlève du serveur de dev. GraalVM en a besoin.
+    devServerExtra "com.ibm.icu:icu4j:73.2"
+
+    // Tests unitaires (logique pure, réglages) avec l'environnement Fabric chargé.
+    testImplementation "net.fabricmc:fabric-loader-junit:${project.loader_version}"
+}
+
+test {
+    useJUnitPlatform()
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 21
+    it.options.encoding = 'UTF-8'
+}
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+// Serveur de dev : on rajoute icu4j (voir devServerExtra) pour que les combats Cobblemon (GraalVM) démarrent.
+tasks.matching { it.name == "runServer" || it.name == "runGametest" }.configureEach {
+    classpath(configurations.devServerExtra)
+}

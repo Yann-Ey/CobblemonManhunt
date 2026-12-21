@@ -1,0 +1,22 @@
+# Pièges connus (à lire avant de coder)
+
+## Hérités du One Block (même stack)
+- **Cobblemon 1.8 en dev** : il faut GraalVM en `localRuntime` (sinon le jeu se fige au chargement, `NoClassDefFoundError: org/graalvm/polyglot/HostAccess`).
+- **Serveur de dev** : icu4j (bibliothèque client de Minecraft) est retiré par Loom ; GraalVM en a besoin → `devServerExtra` dans build.gradle. Testé par `tools/ci/server-smoke.sh` en CI.
+- **Fonctions Kotlin de Cobblemon depuis Java** : compagnon → `PokemonProperties.Companion.parse(...)` ; paramètres par défaut non générés → les passer tous ; observables → `subscribe(Priority.NORMAL, (Consumer<Event>) Classe::methode)` (le cast évite l'ambiguïté avec la surcharge Kotlin).
+- **Ne jamais recompiler pendant qu'un jeu de test tourne** (jar verrouillé sous Windows, crash).
+- Noms français des Pokémon : vérifier (ex. Lewsor = Elgyem, Neitram = Beheeyem).
+- **Mixin client sans refmap = crash dans le vrai jeu** : les mixins client vont dans `src/client/resources/<modid>.client.mixins.json`. `tools/ci/check_jar.py` le vérifie.
+- **GameTest** : deux tests qui touchent le même état global doivent avoir des `batch` différents.
+
+## Propres au Manhunt
+- **Terrain au loin** : ne jamais demander la hauteur d'un chunk non chargé (gel du serveur). `Legends` pose un ticket, attend que le terrain soit prêt, puis fait apparaître le Pokémon.
+- **Duels** : `ChaseBattles.duel` est le seul endroit qui lance un combat entre joueurs ; tout autre combat entre joueurs est refusé pendant une partie.
+- **Fuite** : Cobblemon coupe un combat entre joueurs trop éloignés (32 blocs) ; `ChaseBattles.leash` les ramène avant.
+- **Secrets** : tout ce qui est envoyé au client peut être lu. `GameManager.hud` n'envoie à chacun que ce qu'il a le droit de voir ; le traître n'y est jamais.
+
+## Français partout
+`en_us.json` contient volontairement les textes français (choix de Yann) : modifier les deux fichiers à la fois.
+
+## Joueurs
+Un spectateur ou un joueur sans Pokémon ne doit jamais être mis dans un combat (`Parties.canFight`).

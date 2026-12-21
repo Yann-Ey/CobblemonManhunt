@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "cobblemonmanhunt",
+  "version": "${version}",
+  "name": "Cobblemon Manhunt",
+  "description": "Chasse à l'homme Pokémon : un joueur doit réunir 6 légendaires pendant que la Team Rocket (ses amis) le traque. Un seul combat perdu et c'est fini.",
+  "authors": ["Yann-Ey"],
+  "contact": {"sources": "https://github.com/Yann-Ey/CobblemonManhunt"},
+  "license": "All-Rights-Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["io.github.yanney.cobblemonmanhunt.CobblemonManhunt"],
+    "client": ["io.github.yanney.cobblemonmanhunt.client.CobblemonManhuntClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*",
+    "cobblemon": ">=1.8.2"
+  },
+  "recommends": {"mega_showdown": "*"}
+}

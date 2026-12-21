@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "cobblemonmanhunt-gametest",
+  "version": "1.0.0",
+  "name": "Cobblemon Manhunt - tests en jeu",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": [
+      "io.github.yanney.cobblemonmanhunt.gametest.FullGameTest"
+    ]
+  },
+  "depends": {
+    "cobblemonmanhunt": "*",
+    "fabric-gametest-api-v1": "*"
+  }
+}
