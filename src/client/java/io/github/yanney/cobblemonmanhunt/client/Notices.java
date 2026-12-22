@@ -25,7 +25,15 @@ final class Notices {
 
     private static final List<Shown> SHOWN = new ArrayList<>();
 
+    /** Place prise à l'écran par les notifications de cette image. */
+    private static int edge, top, bottom;
+
     private Notices() {}
+
+    /** Hauteur où dessiner un repère de {@code height} pixels sans passer sur les notifications. */
+    static int below(int right, int y, int height) {
+        return !SHOWN.isEmpty() && right > edge && y < bottom && y + height > top ? bottom : y;
+    }
 
     static void add(NoticePayload notice) {
         SHOWN.add(new Shown(notice));
@@ -41,6 +49,8 @@ final class Notices {
         for (Shown s : SHOWN) if (s.since == 0) s.since = now;
         SHOWN.removeIf(s -> now - s.since > LIFE_MS);
         int y = g.guiHeight() * 18 / 100;
+        top = y - 4;
+        edge = g.guiWidth();
         for (Shown s : SHOWN) {
             long age = now - s.since, left = LIFE_MS - age;
             float in = Math.min(1, Math.min(age, left) / (float) SLIDE_MS);
@@ -59,7 +69,9 @@ final class Notices {
                 };
                 FairGui.sprite(g, icon, x - 4 - icon.w, y + 4 - icon.h / 2);
             }
+            edge = Math.min(edge, x - 20);
             y += 17;
         }
+        bottom = y;
     }
 }

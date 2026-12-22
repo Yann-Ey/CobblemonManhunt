@@ -276,8 +276,7 @@ public final class GameManager {
             return;
         }
         for (ServerPlayer p : srv.getPlayerList().getPlayers()) {
-            Say.title(p, Component.literal(String.valueOf(countdown + 1)).withStyle(ChatFormatting.RED),
-                    Say.t("arena.countdown").copy().withStyle(ChatFormatting.GOLD), 0, 25, 5);
+            Show.count(p, countdown + 1, Say.t("arena.countdown").copy().withStyle(ChatFormatting.GOLD));
             Say.sound(p, SoundEvents.NOTE_BLOCK_PLING.value(), 1f);
         }
     }
