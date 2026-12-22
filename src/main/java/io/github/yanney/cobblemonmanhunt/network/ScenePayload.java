@@ -14,7 +14,8 @@ import java.util.List;
 /**
  * Serveur → client : joue une scène par-dessus le jeu.
  *
- * @param kind     {@link #SIGN} (enseigne), {@link #VERSUS} (duel), {@link #BOSS} (entrée d'un boss) ou {@link #HALL} (Panthéon)
+ * @param kind     {@link #SIGN} (enseigne), {@link #VERSUS} (duel), {@link #BOSS} (entrée d'un boss) {@link #HALL} (Panthéon)
+ *                 ou {@link #COUNT} (une seconde du compte à rebours)
  * @param title    texte de l'enseigne ou titre du Panthéon
  * @param subtitle seconde ligne de l'enseigne
  * @param winners  Panthéon : nombre de gagnants, au début de {@code sides}
@@ -23,7 +24,7 @@ import java.util.List;
  */
 public record ScenePayload(int kind, Component title, Component subtitle, int winners, List<Side> sides, List<Mon> mons)
         implements CustomPacketPayload {
-    public static final int SIGN = 0, VERSUS = 1, BOSS = 2, HALL = 3;
+    public static final int SIGN = 0, VERSUS = 1, BOSS = 2, HALL = 3, COUNT = 4;
     /** Durée de l'écran de duel : le combat ne doit commencer qu'après. */
     public static final int VERSUS_TICKS = 84;
 

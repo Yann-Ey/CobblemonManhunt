@@ -29,6 +29,12 @@ public final class Show {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) sign(p, title, subtitle);
     }
 
+    /** Une seconde du compte à rebours : un grand chiffre, sans rien cacher du jeu. */
+    static void count(ServerPlayer p, int seconds, Component subtitle) {
+        Component number = Component.literal(String.valueOf(seconds)).withStyle(ChatFormatting.RED);
+        send(p, new ScenePayload(ScenePayload.COUNT, number, Component.empty(), 0, List.of(), List.of()), number, subtitle);
+    }
+
     /** Écran de duel ; compter {@link ScenePayload#VERSUS_TICKS} avant de lancer le combat. */
     static void versus(List<ServerPlayer> viewers, ServerPlayer a, ServerPlayer b) {
         Component title = Say.t("challenge.title").copy().withStyle(ChatFormatting.RED);

@@ -30,7 +30,7 @@ import java.util.Random;
  */
 final class Scenes {
     private static final int FPS = 24;
-    private static final int VERSUS_END = ScenePayload.VERSUS_TICKS * FPS / 20, BOSS_END = 96, HALL_END = 216, SIGN_END = 76;
+    private static final int VERSUS_END = ScenePayload.VERSUS_TICKS * FPS / 20, BOSS_END = 96, HALL_END = 216, SIGN_END = 76, COUNT_END = 26;
     /** Le Panthéon attend la fin de l'interface de combat, mais pas éternellement. */
     private static final long MAX_WAIT_MS = 15000;
 
@@ -42,7 +42,9 @@ final class Scenes {
 
     private static ScenePayload scene, sign;
     /** Heure de début, 0 tant que la scène attend. */
-    private static long sceneStart, sceneReceived, signStart;
+    private static long sceneStart, sceneReceived, signStart, countStart;
+    /** Dernier chiffre du compte à rebours. */
+    private static String count = "";
     private static int lastFrame;
 
     private Scenes() {}
@@ -51,6 +53,11 @@ final class Scenes {
         if (payload.kind() == ScenePayload.SIGN) {
             sign = payload;
             signStart = 0;
+            return;
+        }
+        if (payload.kind() == ScenePayload.COUNT) {
+            count = payload.title().getString();
+            countStart = Util.getMillis();
             return;
         }
         Minecraft mc = Minecraft.getInstance();
@@ -86,7 +93,11 @@ final class Scenes {
             float f = (now - sceneStart) * FPS / 1000f;
             if (f >= end(scene.kind())) scene = null;
             else if (!mc.options.hideGui) renderScene(g, mc, f);
-        } else if (sign != null) {
+            return;
+        }
+        float c = (now - countStart) * FPS / 1000f;
+        if (c < COUNT_END && !mc.options.hideGui) renderCount(g, c);
+        if (sign != null) {
             if (signStart == 0) signStart = now;
             float f = (now - signStart) * FPS / 1000f;
             if (f >= SIGN_END) sign = null;
@@ -429,6 +440,16 @@ final class Scenes {
             st.g.renderItem(new ItemStack(Items.IRON_SWORD), x + 66, y + 14);
             st.g.drawString(st.font, String.valueOf(s.duelsWon()), x + 85, y + 18, color, false);
         }
+    }
+
+    // ---------------------------------------------------------------- compte à rebours
+
+    /** Le chiffre arrive trop grand et se pose en haut de l'écran, au-dessus du viseur. */
+    private static void renderCount(GuiGraphics g, float f) {
+        Stage st = new Stage(g);
+        float scale = 14 - 5 * ease(f / 5);
+        st.word(count, st.cx - st.wordWidth(count, scale) / 2f, 96 - 3.5f * scale, scale, GOLD_LIGHT, GOLD);
+        st.close();
     }
 
     // ---------------------------------------------------------------- enseigne

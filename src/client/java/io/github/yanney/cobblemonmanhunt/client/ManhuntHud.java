@@ -202,6 +202,7 @@ final class ManhuntHud {
         if (clip.w <= 0) px = clip.x < 0 ? -1 : g.guiWidth() + 1;
         int x = Mth.clamp(Math.round(px), left, right);
         int y = clip.w <= 0 ? g.guiHeight() / 2 - 40 : Mth.clamp(Math.round(py), TOP, g.guiHeight() - BOTTOM);
+        y = Notices.below(x + half + 12, y, 25);
         if (legend) FairGui.sprite(g, Sprite.SPARKLE, x - 6, y);
         else FairGui.face(g, m.name().getString(), x - 5, y + 2, 1);
         FairGui.centered(g, mc.font, value, x, y + 15, legend ? FairGui.YELLOW : FairGui.RED);
