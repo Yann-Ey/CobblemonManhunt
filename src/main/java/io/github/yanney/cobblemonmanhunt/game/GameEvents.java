@@ -56,7 +56,12 @@ public final class GameEvents {
     }
 
     private static void onExperience(ExperienceGainedEvent.Pre event) {
-        if (!GameManager.hunting() || !event.getSource().isBattle()) return;
+        if (!GameManager.running() || !event.getSource().isBattle()) return;
+        if (!GameManager.hunting()) {
+            // Au stade, tout le monde reste au même niveau : sans ça, le chassé passe au-dessus après deux ou trois duels.
+            event.cancel();
+            return;
+        }
         event.setExperience((int) Math.round(event.getExperience() * ManhuntConfig.get().game.battleXpMultiplier));
     }
 
