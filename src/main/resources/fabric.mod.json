@@ -4,6 +4,7 @@
   "version": "${version}",
   "name": "Cobblemon Manhunt",
   "description": "Chasse à l'homme Pokémon : un joueur doit réunir 6 légendaires pendant que la Team Rocket (ses amis) le traque. Un seul combat perdu et c'est fini.",
+  "icon": "assets/cobblemonmanhunt/icon.png",
   "authors": ["Yann-Ey"],
   "contact": {"sources": "https://github.com/Yann-Ey/CobblemonManhunt"},
   "license": "All-Rights-Reserved",

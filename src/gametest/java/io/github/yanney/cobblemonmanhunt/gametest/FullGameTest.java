@@ -42,7 +42,7 @@ import java.util.stream.Stream;
 
 /** Des parties entières avec des joueurs simulés, qui jouent leurs combats au hasard jusqu'au bout. */
 public class FullGameTest implements FabricGameTest {
-    private static final int MAX_TICKS = 300000;
+    private static final int MAX_TICKS = 60000;
 
     /** Le monde se ferme en pleine traque : au retour, rôles, légendaires et bordure sont retrouvés. */
     @GameTest(template = EMPTY_STRUCTURE, batch = "reprise", timeoutTicks = 1200)
@@ -199,7 +199,11 @@ public class FullGameTest implements FabricGameTest {
         helper.succeedWhen(() -> {
             helper.assertTrue(caught[0], "légendaire pas encore obtenu");
             helper.assertTrue(Boolean.TRUE.equals(GameManager.lastPreyWon()), "le chassé doit gagner");
-            helper.assertTrue(Parties.list(prey).get(0).getLevel() == cfg.game.arenaLevel, "niveau du stade");
+            helper.assertTrue(Parties.list(prey).get(0).getLevel() == cfg.game.arenaLevel,
+                    "niveau du stade : " + Parties.list(prey).stream().map(p -> p.getSpecies().getName() + " " + p.getLevel()).toList());
+            Pokemon first = Parties.list(prey).get(0);
+            helper.assertTrue(first.getExperience() == first.getExperienceGroup().getExperience(cfg.game.arenaLevel),
+                    "aucune expérience gagnée au stade : " + first.getExperience());
             helper.assertFalse(GameManager.running(), "la partie doit être finie");
             helper.assertTrue(duels[0] == count - 1, "tous les chasseurs sauf le traître au stade : " + duels[0]);
             leave(server, all);
