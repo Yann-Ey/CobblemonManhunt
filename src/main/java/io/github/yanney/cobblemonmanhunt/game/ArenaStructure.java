@@ -3,11 +3,11 @@ package io.github.yanney.cobblemonmanhunt.game;
 import io.github.yanney.cobblemonmanhunt.CobblemonManhunt;
 import io.github.yanney.cobblemonmanhunt.config.ManhuntConfig;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -27,6 +27,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Arène « copiée » d'une map : une zone sauvegardée avec /manhunt arena save, recollée centrée en 0,0
@@ -120,8 +121,7 @@ public final class ArenaStructure {
     private static ServerLevel pasteLevel;
     private static BlockPos pasteOrigin;
     private static Vec3i pasteSize;
-    private static CompoundTag pasteTag;
-    private static ListTag pasteBlocks;
+    private static ArenaFile pasteFile;
     private static BlockState[] pastePalette;
     private static int pasteIndex = -1; // -1 = aucun collage en cours
     /** Temps maximum passé à coller par tick (le tick entier en a 50). */
@@ -134,6 +134,34 @@ public final class ArenaStructure {
         return preparedLevel != null;
     }
 
+    /** Fichier du stade en cours de lecture hors du serveur : lire ~4,5 millions de blocs prend environ 2 s. */
+    private static CompletableFuture<ArenaFile> loading;
+
+    /**
+     * Comme {@link #start}, mais lit d'abord le fichier en arrière-plan. À rappeler tant que la réponse est false :
+     * le collage commence au premier appel qui suit la fin de la lecture.
+     */
+    public static boolean startWhenLoaded(MinecraftServer server) {
+        if (loading == null) {
+            if (!available(server)) return false;
+            Path path = find(server);
+            loading = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return ArenaFile.read(path);
+                } catch (java.io.IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+            }, Util.ioPool());
+            return false;
+        }
+        return loading.isDone() && start(server);
+    }
+
+    /** Oublie une lecture en cours (partie arrêtée) : inutile de garder le stade en mémoire. */
+    static void cancelLoading() {
+        loading = null;
+    }
+
     /** Commence le collage progressif. Renvoie false si aucune arène n'est disponible ou en cas d'erreur. */
     public static boolean start(MinecraftServer server) {
         preparedLevel = null;
@@ -143,7 +171,10 @@ public final class ArenaStructure {
         ManhuntConfig.GameSettings cfg = ManhuntConfig.get().game;
         Path path = find(server);
         try {
-            CompoundTag tag = NbtIo.readCompressed(path, NbtAccounter.unlimitedHeap());
+            CompletableFuture<ArenaFile> loaded = loading;
+            loading = null;
+            ArenaFile file = loaded != null ? loaded.join() : ArenaFile.read(path);
+            CompoundTag tag = file.header();
             ResourceLocation dimId = ResourceLocation.tryParse(cfg.arenaDimension);
             ServerLevel level = dimId == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, dimId));
             if (level == null) level = server.overworld();
@@ -165,12 +196,11 @@ public final class ArenaStructure {
             pasteLevel = level;
             pasteOrigin = origin;
             pasteSize = size;
-            pasteTag = tag;
-            pasteBlocks = tag.getList("blocks", Tag.TAG_COMPOUND);
+            pasteFile = file;
             pastePalette = palette;
             pasteIndex = 0;
             CobblemonManhunt.LOGGER.info("Arène {} : collage de {} blocs en {} ({}×{}×{})", path,
-                    pasteBlocks.size(), origin.toShortString(), size.getX(), size.getY(), size.getZ());
+                    pasteFile.size(), origin.toShortString(), size.getX(), size.getY(), size.getZ());
             return true;
         } catch (Exception e) {
             CobblemonManhunt.LOGGER.error("Impossible de coller l'arène {}", path, e);
@@ -187,7 +217,7 @@ public final class ArenaStructure {
         if (pasteIndex < 0) return;
         long until = System.nanoTime() + PASTE_BUDGET_NS;
         try {
-            while (pasteIndex < pasteBlocks.size()) {
+            while (pasteIndex < pasteFile.size()) {
                 placeOne(pasteIndex++);
                 if ((pasteIndex & 255) == 0 && System.nanoTime() > until) return;
             }
@@ -202,7 +232,7 @@ public final class ArenaStructure {
     public static void finishNow() {
         if (pasteIndex < 0) return;
         try {
-            while (pasteIndex < pasteBlocks.size()) placeOne(pasteIndex++);
+            while (pasteIndex < pasteFile.size()) placeOne(pasteIndex++);
             done();
         } catch (Exception e) {
             CobblemonManhunt.LOGGER.error("Collage de l'arène interrompu", e);
@@ -211,18 +241,18 @@ public final class ArenaStructure {
     }
 
     private static void placeOne(int index) {
-        CompoundTag entry = pasteBlocks.getCompound(index);
-        ListTag p = entry.getList("pos", Tag.TAG_INT);
-        BlockPos pos = pasteOrigin.offset(p.getInt(0), p.getInt(1), p.getInt(2));
-        BlockState state = pastePalette[entry.getInt("state")];
-        boolean hasNbt = entry.contains("nbt", Tag.TAG_COMPOUND);
+        short[] p = pasteFile.pos();
+        BlockPos pos = pasteOrigin.offset(p[index * 3], p[index * 3 + 1], p[index * 3 + 2]);
+        BlockState state = pastePalette[Short.toUnsignedInt(pasteFile.state()[index])];
+        CompoundTag content = pasteFile.nbt().get(index);
+        boolean hasNbt = content != null;
         if (!hasNbt && pasteLevel.getBlockState(pos) == state) return;
         // Pas de mise à jour des voisins : les formes viennent déjà de la structure.
         pasteLevel.setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         if (hasNbt) {
             BlockEntity be = pasteLevel.getBlockEntity(pos);
             if (be != null) {
-                CompoundTag nbt = entry.getCompound("nbt").copy();
+                CompoundTag nbt = content.copy();
                 nbt.putInt("x", pos.getX());
                 nbt.putInt("y", pos.getY());
                 nbt.putInt("z", pos.getZ());
@@ -236,10 +266,9 @@ public final class ArenaStructure {
         ServerLevel level = pasteLevel;
         BlockPos origin = pasteOrigin;
         Vec3i size = pasteSize;
-        CompoundTag tag = pasteTag;
+        CompoundTag tag = pasteFile.header();
         pasteIndex = -1;
-        pasteBlocks = null;
-        pasteTag = null;
+        pasteFile = null;
         pastePalette = null;
         if (ManhuntConfig.get().game.arenaLights) addLights(level, origin, size);
         Vec3 spawn;

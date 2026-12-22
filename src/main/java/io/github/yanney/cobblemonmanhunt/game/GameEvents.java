@@ -8,10 +8,13 @@ import com.cobblemon.mod.common.api.events.battles.BattleVictoryEvent;
 import com.cobblemon.mod.common.api.events.pokeball.PokemonCatchRateEvent;
 import com.cobblemon.mod.common.api.events.pokemon.ExperienceGainedEvent;
 import com.cobblemon.mod.common.api.events.pokemon.PokemonCapturedEvent;
+import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import io.github.yanney.cobblemonmanhunt.config.ManhuntConfig;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.minecraft.ChatFormatting;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 
@@ -39,6 +42,14 @@ public final class GameEvents {
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((victim, source, amount) ->
                 !(GameManager.running() && !ManhuntConfig.get().game.playerDamage && victim instanceof ServerPlayer
                         && source.getEntity() instanceof ServerPlayer && source.getEntity() != victim));
+        ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
+            if (!(entity instanceof PokemonEntity pokemon)) return;
+            // Au tick suivant : un légendaire ou un leurre tout juste créé est alors connu de la partie.
+            world.getServer().tell(new TickTask(world.getServer().getTickCount(), () -> {
+                Legends.discardLeftover(pokemon);
+                Twists.discardLeftover(pokemon);
+            }));
+        });
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, from, to) -> {
             if (GameManager.hunting() && to.dimension() != Level.OVERWORLD) blockPortal(player);
         });

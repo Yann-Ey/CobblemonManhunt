@@ -8,6 +8,9 @@ import com.cobblemon.mod.common.api.events.pokemon.PokemonCapturedEvent;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.cobblemon.mod.common.pokemon.Species;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import io.github.yanney.cobblemonmanhunt.CobblemonManhunt;
 import io.github.yanney.cobblemonmanhunt.config.ManhuntConfig;
 import io.github.yanney.cobblemonmanhunt.network.HudPayload;
@@ -18,6 +21,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -68,6 +72,37 @@ public final class Legends {
     private static int missing;
 
     private Legends() {}
+
+    /** Un légendaire resté dans le monde après un plantage est retiré : la reprise en fait venir un nouveau. */
+    static void discardLeftover(PokemonEntity entity) {
+        Pokemon pk = entity.getPokemon();
+        if (pk.getPersistentData().contains(TAG) && !pk.isPlayerOwned() && !entity.getUUID().equals(entityId)) entity.discard();
+    }
+
+    static JsonObject save() {
+        JsonArray queue = new JsonArray();
+        // Le légendaire en cours repassera en premier, au même niveau.
+        if (current != null) queue.add(current.getResourceIdentifier().toString());
+        for (Species s : QUEUE) queue.add(s.getResourceIdentifier().toString());
+        JsonObject o = new JsonObject();
+        o.addProperty("gameId", gameId);
+        o.addProperty("spawned", current == null ? spawned : spawned - 1);
+        o.addProperty("pause", current == null ? pause : 0);
+        o.add("queue", queue);
+        return o;
+    }
+
+    static void load(JsonObject saved) {
+        release(true);
+        gameId = saved.get("gameId").getAsInt();
+        spawned = saved.get("spawned").getAsInt();
+        pause = saved.get("pause").getAsInt();
+        QUEUE.clear();
+        for (JsonElement id : saved.getAsJsonArray("queue")) {
+            Species s = PokemonSpecies.getByIdentifier(ResourceLocation.parse(id.getAsString()));
+            if (s != null) QUEUE.add(s);
+        }
+    }
 
     public static void reset(int newGameId, Random random) {
         release(true);

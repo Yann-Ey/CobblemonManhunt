@@ -63,6 +63,11 @@ public final class ManhuntCommands {
                                 ManhuntConfig.get().game.defaultMinutes) ? 1 : 0)
                         .then(Commands.argument("minutes", IntegerArgumentType.integer(1, 1440)).executes(ctx ->
                                 GameManager.start(ctx.getSource().getServer(), IntegerArgumentType.getInteger(ctx, "minutes")) ? 1 : 0)))
+                .then(Commands.literal("resume").executes(ctx -> {
+                    if (GameManager.resume(ctx.getSource().getServer())) return 1;
+                    ctx.getSource().sendFailure(Component.translatable("game.cobblemonmanhunt.not_paused"));
+                    return 0;
+                }))
                 .then(Commands.literal("stop").executes(ctx -> {
                     GameManager.stop(ctx.getSource().getServer());
                     ctx.getSource().sendSuccess(() -> Say.t("game.stopped"), true);

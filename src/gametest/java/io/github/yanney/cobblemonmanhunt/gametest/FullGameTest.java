@@ -41,6 +41,56 @@ import java.util.UUID;
 public class FullGameTest implements FabricGameTest {
     private static final int MAX_TICKS = 300000;
 
+    /** Le monde se ferme en pleine traque : au retour, rôles, légendaires et bordure sont retrouvés. */
+    @GameTest(template = EMPTY_STRUCTURE, batch = "reprise", timeoutTicks = 1200)
+    public void gameSurvivesRestart(GameTestHelper helper) {
+        setup(helper, 6);
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer prey = join(helper, "Chasse", 0), hunter = join(helper, "Rocket", 1);
+        give(prey, "magikarp", 5);
+        give(hunter, "magikarp", 5);
+        double world = server.overworld().getWorldBorder().getSize();
+        Roles.choosePrey(prey.getUUID());
+        helper.assertTrue(GameManager.start(server, 60), "la partie doit démarrer");
+        helper.runAfterDelay(60, () -> {
+            int left = GameManager.secondsLeft();
+            double hunt = server.overworld().getWorldBorder().getSize();
+            Roles.Power power = Roles.power(hunter);
+            helper.assertTrue(Legends.force(prey), "un légendaire en cours");
+            String legend = Legends.name().getString();
+            GameManager.shutdown(server);
+            helper.assertFalse(GameManager.running(), "rien ne tourne une fois le monde fermé");
+            helper.assertTrue(server.overworld().getWorldBorder().getSize() == world, "bordure du monde rendue");
+            server.getPlayerList().remove(hunter);
+            GameManager.restore(server);
+            helper.assertTrue(GameManager.hunting() && GameManager.secondsLeft() == left, "chrono retrouvé : " + GameManager.secondsLeft());
+            helper.assertTrue(Roles.isPrey(prey) && Roles.power(hunter) == power, "rôles retrouvés");
+            helper.assertTrue(server.overworld().getWorldBorder().getSize() == hunt, "bordure de la traque remise");
+            helper.runAfterDelay(60, () -> {
+                helper.assertTrue(GameManager.secondsLeft() == left, "le chrono doit attendre le joueur absent");
+                helper.assertTrue(GameManager.resume(server), "reprise sans attendre");
+                helper.runAfterDelay(100, () -> {
+                    helper.assertTrue(GameManager.secondsLeft() < left, "le chrono doit repartir");
+                    helper.assertTrue(Legends.name().getString().equals(legend), "le même légendaire revient");
+                    // Coupée pendant le décompte du stade : on y retourne tout de suite.
+                    helper.assertTrue(GameManager.skipToStadium(server), "décompte du stade");
+                    GameManager.shutdown(server);
+                    GameManager.restore(server);
+                    GameManager.resume(server);
+                    helper.runAfterDelay(40, () -> {
+                        helper.assertTrue(GameManager.leaving() || !GameManager.hunting(), "le décompte repart");
+                        GameManager.stop(server);
+                        helper.assertTrue(server.overworld().getWorldBorder().getSize() == world, "bordure du monde rendue à la fin");
+                        GameManager.restore(server);
+                        helper.assertFalse(GameManager.running(), "une partie arrêtée ne revient pas");
+                        leave(server, prey);
+                        helper.succeed();
+                    });
+                });
+            });
+        });
+    }
+
     /** Le chassé, en plein combat sauvage, est défié : le combat sauvage est coupé, il perd le duel, tout s'arrête. */
     @GameTest(template = EMPTY_STRUCTURE, batch = "defaite", timeoutTicks = MAX_TICKS)
     public void oneDefeatEndsTheGame(GameTestHelper helper) {

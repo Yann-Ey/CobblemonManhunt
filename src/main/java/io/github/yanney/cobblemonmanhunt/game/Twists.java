@@ -6,6 +6,7 @@ import com.cobblemon.mod.common.api.pokemon.PokemonSpecies;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.cobblemon.mod.common.pokemon.Species;
+import com.google.gson.JsonObject;
 import io.github.yanney.cobblemonmanhunt.CobblemonManhunt;
 import io.github.yanney.cobblemonmanhunt.config.ManhuntConfig;
 import net.minecraft.ChatFormatting;
@@ -32,6 +33,30 @@ public final class Twists {
     private static int decoyLeft;
 
     private Twists() {}
+
+    /** Un leurre resté dans le monde après un plantage est retiré. */
+    static void discardLeftover(PokemonEntity entity) {
+        if (entity != decoy && isDecoy(entity.getPokemon())) entity.discard();
+    }
+
+    static JsonObject save() {
+        JsonObject o = new JsonObject();
+        o.addProperty("midDone", midDone);
+        if (traitor != null) o.addProperty("traitor", traitor.toString());
+        o.addProperty("counterReady", counterReady);
+        o.addProperty("counterLeft", counterLeft);
+        o.addProperty("decoysLeft", decoysLeft);
+        return o;
+    }
+
+    static void load(JsonObject saved) {
+        reset();
+        midDone = saved.get("midDone").getAsBoolean();
+        traitor = saved.has("traitor") ? UUID.fromString(saved.get("traitor").getAsString()) : null;
+        counterReady = saved.get("counterReady").getAsBoolean();
+        counterLeft = saved.get("counterLeft").getAsInt();
+        decoysLeft = saved.get("decoysLeft").getAsInt();
+    }
 
     public static void reset() {
         midDone = false;

@@ -1,5 +1,8 @@
 package io.github.yanney.cobblemonmanhunt.game;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.reflect.TypeToken;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -45,6 +48,19 @@ public final class Roles {
     private static final Map<UUID, Power> HUNTERS = new LinkedHashMap<>();
 
     private Roles() {}
+
+    static JsonObject save() {
+        JsonObject o = new JsonObject();
+        o.addProperty("prey", prey.toString());
+        o.add("hunters", new Gson().toJsonTree(HUNTERS));
+        return o;
+    }
+
+    static void load(JsonObject saved) {
+        prey = UUID.fromString(saved.get("prey").getAsString());
+        HUNTERS.clear();
+        HUNTERS.putAll(new Gson().fromJson(saved.get("hunters"), new TypeToken<LinkedHashMap<UUID, Power>>() {}));
+    }
 
     public static void choosePrey(UUID id) {
         chosenPrey = id;
@@ -102,7 +118,7 @@ public final class Roles {
     }
 
     /** Couleurs des pseudos ; le pseudo du chassé est caché aux chasseurs (il ne se voit pas à travers les arbres). */
-    private static void applyTeams(MinecraftServer server) {
+    static void applyTeams(MinecraftServer server) {
         Scoreboard board = server.getScoreboard();
         PlayerTeam blue = board.addPlayerTeam(TEAM_PREY);
         blue.setColor(ChatFormatting.AQUA);
