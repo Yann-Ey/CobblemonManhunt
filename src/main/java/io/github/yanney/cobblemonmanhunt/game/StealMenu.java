@@ -64,7 +64,7 @@ public final class StealMenu {
         }
         if (Parties.list(h).size() < 2) {
             // Son seul Pokémon : il le garde, sinon il ne pourrait plus jouer.
-            Say.chat(server, Say.t("steal.last_one", h.getDisplayName()).copy().withStyle(ChatFormatting.GRAY));
+            Show.notice(h, Say.t("notice.last_one"), Say.t("steal.last_one", h.getDisplayName()).copy().withStyle(ChatFormatting.GRAY));
             reset();
             ChaseBattles.sendBack(h);
             return;
@@ -100,8 +100,8 @@ public final class StealMenu {
             pk.heal();
             Parties.of(prey).add(pk);
             GameStats.stolen(prey);
-            Say.chat(prey.getServer(), Say.t("steal.done", prey.getDisplayName(), name, h.getDisplayName())
-                    .copy().withStyle(ChatFormatting.LIGHT_PURPLE));
+            Show.notice(prey, Say.t("notice.stolen", name, h.getGameProfile().getName()).copy().withStyle(ChatFormatting.LIGHT_PURPLE),
+                    Say.t("steal.done", prey.getDisplayName(), name, h.getDisplayName()).copy().withStyle(ChatFormatting.LIGHT_PURPLE));
             Say.sound(prey, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.2f);
         }
         ChaseBattles.sendBack(h);

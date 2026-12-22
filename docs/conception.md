@@ -20,7 +20,7 @@ Un cache-cache géant où se faire attraper veut dire un combat Pokémon : le ch
 - `game/Legends` : tirage, chargement du terrain au loin, apparition, capture. `game/ChaseBattles` : défis et duels. `game/StealMenu` : choix du Pokémon volé.
 - `game/Twists` : traître, contre-chasse, leurre. `game/ArenaBattles`, `game/ArenaStructure` : final et stade.
 - `game/GameEvents` : branchement sur les événements Cobblemon et Fabric. `game/GameSetup` + `client/SetupScreen` : menu.
-- Client : `ManhuntHud` (tableau), `LegendBeam` (faisceau), `Heartbeat` (son et voile rouge).
+- Client : `ManhuntHud` (heure, Poké Balls, repères, barre du légendaire), `Scenes` (duel, légendaire, Panthéon, enseigne ; envoyés par `game/Show`), `Notices` (notifications), `LegendBeam` (faisceau), `Heartbeat` (son et voile rouge).
 
 ## Prochaines petites tâches (pour Gemini)
 - Écran de bilan de fin (au lieu du chat).

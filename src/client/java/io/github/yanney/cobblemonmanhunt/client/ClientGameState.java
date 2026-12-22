@@ -34,6 +34,9 @@ public final class ClientGameState {
 
     static void disconnect() {
         hud = null;
+        Scenes.clear();
+        Notices.clear();
+        PokeArt.clear();
     }
 
     static boolean inBattle() {

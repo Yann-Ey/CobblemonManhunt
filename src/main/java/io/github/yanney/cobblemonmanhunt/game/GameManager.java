@@ -6,6 +6,7 @@ import com.cobblemon.mod.common.pokemon.Species;
 import io.github.yanney.cobblemonmanhunt.CobblemonManhunt;
 import io.github.yanney.cobblemonmanhunt.config.ManhuntConfig;
 import io.github.yanney.cobblemonmanhunt.network.HudPayload;
+import io.github.yanney.cobblemonmanhunt.network.NoticePayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -24,9 +25,12 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -36,7 +40,7 @@ import java.util.UUID;
 public final class GameManager {
     public enum Phase { NONE, HUNT, STADIUM }
 
-    /** Le choix du starter s'ouvre une fois le titre « tu es chassé » lu, sinon il le cache. */
+    /** Le choix du starter s'ouvre une fois l'enseigne « tu es chassé » lue, sinon il le cache. */
     private static final int STARTER_DELAY_SECONDS = 6;
     /** Le collage progressif du stade commence au plus tard 60 s avant la fin. */
     private static final int ARENA_LEAD_SECONDS = 60;
@@ -138,15 +142,15 @@ public final class GameManager {
 
     private static void introduce(ServerPlayer p, ServerPlayer prey) {
         if (p == prey) {
-            Say.title(p, Say.t("start.prey").copy().withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
-                    Say.t("start.prey_sub", ManhuntConfig.get().legends.goal), 10, 100, 20);
+            Show.sign(p, Say.t("start.prey").copy().withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
+                    Say.t("start.prey_sub", ManhuntConfig.get().legends.goal));
             p.sendSystemMessage(Say.t(truceLeft > 0 ? "start.prey_help" : "start.prey_help_no_truce",
                             ManhuntConfig.get().legends.goal, truceLeft / 60)
                     .copy().withStyle(ChatFormatting.AQUA));
         } else if (Roles.isHunter(p)) {
             Roles.Power power = Roles.power(p);
-            Say.title(p, Say.t("start.rocket").copy().withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
-                    Say.t("start.rocket_sub", prey.getDisplayName(), power.displayName()), 10, 100, 20);
+            Show.sign(p, Say.t("start.rocket").copy().withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+                    Say.t("start.rocket_sub", prey.getDisplayName(), power.displayName()));
             p.sendSystemMessage(Component.empty().append(power.displayName()).append(" : ").append(power.description()));
         }
         Say.sound(p, SoundEvents.RAID_HORN.value(), 1f);
@@ -207,8 +211,12 @@ public final class GameManager {
     public static void tick(MinecraftServer srv) {
         if (phase == Phase.NONE) return;
         server = srv;
-        if (phase == Phase.STADIUM) ArenaBattles.tick(srv);
-        else if (srv.getTickCount() % 20 == 0) second(srv);
+        if (phase == Phase.STADIUM) {
+            ArenaBattles.tick(srv);
+        } else {
+            ChaseBattles.tick(srv);
+            if (srv.getTickCount() % 20 == 0) second(srv);
+        }
         if (phase != Phase.NONE && srv.getTickCount() % 10 == 0) sendHud(srv);
     }
 
@@ -240,7 +248,7 @@ public final class GameManager {
         }
         if (truceLeft > 0) {
             if (--truceLeft == 0) {
-                Say.titleAll(srv, Say.t("truce.over").copy().withStyle(ChatFormatting.RED), Say.t("truce.over_sub"));
+                Show.signAll(srv, Say.t("truce.over").copy().withStyle(ChatFormatting.RED), Say.t("truce.over_sub"));
                 Say.soundAll(srv, SoundEvents.WITHER_SPAWN, 1.2f);
             }
         } else {
@@ -258,7 +266,8 @@ public final class GameManager {
     private static void beginCountdown(MinecraftServer srv, boolean complete) {
         countdown = Math.max(1, ManhuntConfig.get().game.arenaCountdownSeconds);
         if (!arenaPrepared) arenaPrepared = ArenaStructure.start(srv);
-        Say.chat(srv, Say.t(complete ? "arena.complete" : "arena.time_up").copy().withStyle(ChatFormatting.GOLD));
+        Show.notice(srv, NoticePayload.STAR, Say.t(complete ? "notice.complete" : "notice.time_up").copy().withStyle(ChatFormatting.GOLD),
+                Say.t(complete ? "arena.complete" : "arena.time_up").copy().withStyle(ChatFormatting.GOLD));
     }
 
     private static void tickCountdown(MinecraftServer srv) {
@@ -327,12 +336,12 @@ public final class GameManager {
             Parties.setLevel(p, cfg.arenaLevel);
             Parties.heal(p);
         }
-        Say.titleAll(srv, Say.t("arena.title").copy().withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+        Show.signAll(srv, Say.t("arena.title").copy().withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
                 Say.t(complete ? "arena.sub_complete" : "arena.sub", cfg.arenaLevel));
         Say.soundAll(srv, SoundEvents.RAID_HORN, 1f);
         if (traitor != null) {
-            Say.chat(srv, Say.t("traitor.revealed", traitor.getDisplayName()).copy()
-                    .withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.BOLD));
+            Show.notice(traitor, Say.t("notice.traitor").copy().withStyle(ChatFormatting.LIGHT_PURPLE),
+                    Say.t("traitor.revealed", traitor.getDisplayName()).copy().withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.BOLD));
         }
         ArenaBattles.begin(hunters, complete);
     }
@@ -351,22 +360,22 @@ public final class GameManager {
 
     // ---------------------------------------------------------------- fin
 
-    /** Fin de partie : le chassé (et le traître) ou la Team Rocket gagne. */
-    public static void finish(MinecraftServer srv, boolean preyWins, Component how) {
+    /** Fin de partie : le chassé (et le traître) ou la Team Rocket gagne ; {@code hero}, qui a gagné le dernier duel, est mis en avant. */
+    public static void finish(MinecraftServer srv, ServerPlayer hero, boolean preyWins, Component how) {
         if (phase == Phase.NONE) return;
         lastPreyWon = preyWins;
         ServerPlayer traitor = Twists.traitor(srv);
+        Set<ServerPlayer> winners = new LinkedHashSet<>();
+        if (hero != null) winners.add(hero);
         for (ServerPlayer p : srv.getPlayerList().getPlayers()) {
             boolean withPrey = Roles.isPrey(p) || p == traitor;
             boolean won = withPrey == preyWins;
             boolean plays = Roles.isPrey(p) || Roles.isHunter(p);
-            Component title = !plays ? Say.t(preyWins ? "end.prey_wins" : "end.rocket_wins") : Say.t(won ? "end.victory" : "end.defeat");
-            Say.title(p, title.copy().withStyle(won || !plays ? ChatFormatting.GOLD : ChatFormatting.DARK_RED, ChatFormatting.BOLD),
-                    how, 10, 120, 30);
+            if (won && plays) winners.add(p);
             Say.sound(p, won || !plays ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE : SoundEvents.WITHER_DEATH, 1f);
         }
+        Show.hall(srv, List.copyOf(winners), Say.t(preyWins ? "end.prey_wins" : "end.rocket_wins"));
         Say.chat(srv, how.copy().withStyle(ChatFormatting.GOLD));
-        Say.chat(srv, Say.t(preyWins ? "end.prey_wins" : "end.rocket_wins").copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
         if (traitor != null && phase == Phase.HUNT) {
             Say.chat(srv, Say.t("traitor.revealed", traitor.getDisplayName()).copy().withStyle(ChatFormatting.DARK_PURPLE));
         }
@@ -429,19 +438,20 @@ public final class GameManager {
         boolean isHunter = Roles.isHunter(p);
         int role = isPrey ? HudPayload.PREY : isHunter ? HudPayload.HUNTER : HudPayload.WATCHER;
         int legends = prey == null ? 0 : Parties.legends(prey).size();
+        Component preyName = Component.literal(prey == null ? "" : prey.getGameProfile().getName());
         List<HudPayload.Marker> markers = new ArrayList<>();
         int heartbeat = 0;
         if (hunting()) {
             if (Legends.visibleTo(p)) markers.add(marker(HudPayload.LEGEND, Legends.name(), Legends.position()));
             if (isHunter && Tracker.last(p) != null) {
-                markers.add(marker(HudPayload.TARGET, prey == null ? Component.empty() : prey.getDisplayName(), Tracker.last(p)));
+                markers.add(marker(HudPayload.TARGET, preyName, Tracker.last(p)));
             }
             if (isPrey) {
                 double nearest = Double.MAX_VALUE;
                 for (ServerPlayer h : Roles.hunters(srv)) {
                     if (h.level() != p.level()) continue;
                     nearest = Math.min(nearest, h.distanceTo(p));
-                    if (Twists.counterHuntActive()) markers.add(marker(HudPayload.TARGET, h.getDisplayName(), h.position()));
+                    if (Twists.counterHuntActive()) markers.add(marker(HudPayload.TARGET, Component.literal(h.getGameProfile().getName()), h.position()));
                 }
                 int range = cfg.hunt.heartbeatRange;
                 if (truceLeft == 0 && range > 0 && nearest < range) heartbeat = (int) Math.max(1, 100 - nearest * 100 / range);
@@ -453,7 +463,8 @@ public final class GameManager {
                 isHunter ? Math.max(ChaseBattles.cooldown(p), ChaseBattles.respite()) : isPrey ? ChaseBattles.respite() : 0,
                 Math.max(0, ChaseBattles.finishIn()), heartbeat,
                 isPrey ? Twists.decoysLeft() : 0, isPrey && Twists.counterReady(), Twists.counterLeft(),
-                phase == Phase.STADIUM ? ArenaBattles.remaining() : 0, markers);
+                phase == Phase.STADIUM ? ArenaBattles.remaining() : 0, preyName.getString(), markers,
+                hunting() ? Legends.bar(p) : Optional.empty());
     }
 
     private static HudPayload.Marker marker(int kind, Component name, Vec3 at) {

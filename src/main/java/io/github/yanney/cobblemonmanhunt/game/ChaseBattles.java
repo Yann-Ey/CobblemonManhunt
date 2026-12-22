@@ -12,6 +12,8 @@ import com.cobblemon.mod.common.battles.SuccessfulBattleStart;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import io.github.yanney.cobblemonmanhunt.CobblemonManhunt;
 import io.github.yanney.cobblemonmanhunt.config.ManhuntConfig;
+import io.github.yanney.cobblemonmanhunt.network.NoticePayload;
+import io.github.yanney.cobblemonmanhunt.network.ScenePayload;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -19,7 +21,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -37,6 +41,8 @@ public final class ChaseBattles {
     private static UUID hunter;
     /** Secondes laissées pour finir un combat sauvage, -1 = pas de défi en attente. */
     private static int pending = -1;
+    /** Images restantes de l'écran de duel, -1 = pas de duel sur le point de commencer. */
+    private static int startIn = -1;
     private static UUID battleId;
     private static Vec3 anchorPrey, anchorHunter;
     /** Vrai pendant que le mod lance lui-même un combat (les autres combats entre joueurs sont refusés). */
@@ -49,12 +55,13 @@ public final class ChaseBattles {
         respite = 0;
         hunter = null;
         pending = -1;
+        startIn = -1;
         battleId = null;
     }
 
     /** Un défi est en attente, en combat, ou le vainqueur choisit son Pokémon : la partie ne peut pas finir maintenant. */
     public static boolean active() {
-        return pending >= 0 || battleId != null || StealMenu.pending();
+        return pending >= 0 || startIn >= 0 || battleId != null || StealMenu.pending();
     }
 
     public static int finishIn() {
@@ -99,9 +106,11 @@ public final class ChaseBattles {
         ServerPlayer target = from == prey ? h : prey;
         boolean waiting = Parties.inBattle(target);
         pending = waiting ? cfg.finishWildSeconds : 0;
-        Say.chat(server, Say.t("challenge.sent", from.getDisplayName(), target.getDisplayName()).copy().withStyle(ChatFormatting.GOLD));
+        String targetName = target.getGameProfile().getName();
+        Show.notice(from, Say.t("notice.challenge", targetName).copy().withStyle(ChatFormatting.GOLD),
+                Say.t("challenge.sent", from.getDisplayName(), target.getDisplayName()).copy().withStyle(ChatFormatting.GOLD));
         if (waiting) {
-            Say.title(target, Say.t("challenge.title").copy().withStyle(ChatFormatting.RED),
+            Show.sign(target, Say.t("challenge.title").copy().withStyle(ChatFormatting.RED),
                     Say.t("challenge.finish", cfg.finishWildSeconds));
         }
         Say.sound(prey, SoundEvents.RAID_HORN.value(), 1f);
@@ -153,8 +162,12 @@ public final class ChaseBattles {
                 return;
             }
             pending = -1;
-            start(server, prey, h);
+            announce(server, prey, h);
             return;
+        }
+        if (startIn >= 0) {
+            leash(prey, anchorPrey);
+            leash(h, anchorHunter);
         }
         if (battleId == null) return;
         if (BattleRegistry.getBattle(battleId) == null) {
@@ -167,11 +180,30 @@ public final class ChaseBattles {
         leash(h, anchorHunter);
     }
 
+    /** À chaque tick de la traque : le combat commence quand l'écran de duel est fini. */
+    public static void tick(MinecraftServer server) {
+        if (startIn < 0 || --startIn >= 0) return;
+        ServerPlayer prey = Roles.prey(server);
+        ServerPlayer h = server.getPlayerList().getPlayer(hunter);
+        if (prey == null || h == null) {
+            cancel(server);
+        } else if (Parties.inBattle(prey) || Parties.inBattle(h)) {
+            // Un Pokémon sauvage s'en est mêlé pendant l'écran de duel.
+            stopWild(prey);
+            stopWild(h);
+            startIn = 5;
+        } else {
+            start(server, prey, h);
+        }
+    }
+
     private static void cancel(MinecraftServer server) {
         pending = -1;
+        startIn = -1;
         battleId = null;
         hunter = null;
-        Say.chat(server, Say.t("challenge.cancelled").copy().withStyle(ChatFormatting.GRAY));
+        Component text = Say.t("challenge.cancelled");
+        Show.notice(server, NoticePayload.BALL, text, text);
     }
 
     private static void stopWild(ServerPlayer p) {
@@ -186,7 +218,8 @@ public final class ChaseBattles {
         p.displayClientMessage(Say.t("challenge.no_flee").copy().withStyle(ChatFormatting.RED), true);
     }
 
-    private static void start(MinecraftServer server, ServerPlayer prey, ServerPlayer h) {
+    /** Met les deux joueurs face à face et montre l'écran de duel, à eux et aux spectateurs. */
+    private static void announce(MinecraftServer server, ServerPlayer prey, ServerPlayer h) {
         prey.stopRiding();
         h.stopRiding();
         // Le défié a pu s'éloigner en finissant son combat : le chasseur est ramené près de lui.
@@ -195,12 +228,17 @@ public final class ChaseBattles {
         }
         anchorPrey = prey.position();
         anchorHunter = h.position();
+        List<ServerPlayer> viewers = new ArrayList<>();
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) if (p == h || !Roles.isHunter(p)) viewers.add(p);
+        Show.versus(viewers, prey, h);
+        startIn = ScenePayload.VERSUS_TICKS;
+    }
+
+    private static void start(MinecraftServer server, ServerPlayer prey, ServerPlayer h) {
         BattleStartResult result = duel(prey, h, true);
         if (result instanceof SuccessfulBattleStart ok) {
             battleId = ok.getBattle().getBattleId();
             GameStats.challenge(h);
-            Say.titleAll(server, Say.t("challenge.title").copy().withStyle(ChatFormatting.RED),
-                    Say.t("challenge.vs", prey.getDisplayName(), h.getDisplayName()).copy().withStyle(ChatFormatting.GOLD));
         } else {
             CobblemonManhunt.LOGGER.warn("Duel impossible entre {} et {} : {}", prey.getScoreboardName(), h.getScoreboardName(), result);
             cancel(server);
@@ -244,15 +282,16 @@ public final class ChaseBattles {
         }
         if (!preyWon) {
             // Une seule défaite : c'est fini.
-            GameManager.finish(server, false, Say.t("end.caught", h == null ? Component.literal("?") : h.getDisplayName()));
+            GameManager.finish(server, h, false, Say.t("end.caught", h == null ? Component.literal("?") : h.getDisplayName()));
             return;
         }
         ManhuntConfig.HuntSettings cfg = ManhuntConfig.get().hunt;
         respite = cfg.respiteSeconds;
         COOLDOWN.put(hunterId, cfg.hunterCooldownSeconds);
         GameStats.duelWon(prey);
-        Say.chat(server, Say.t("challenge.escaped", prey.getDisplayName(), h == null ? "?" : h.getDisplayName())
-                .copy().withStyle(ChatFormatting.AQUA));
+        Show.notice(prey, Say.t("notice.escaped").copy().withStyle(ChatFormatting.AQUA),
+                Say.t("challenge.escaped", prey.getDisplayName(), h == null ? "?" : h.getDisplayName())
+                        .copy().withStyle(ChatFormatting.AQUA));
         if (h == null) return;
         StealMenu.offer(prey, h);
     }
@@ -262,7 +301,7 @@ public final class ChaseBattles {
         // Il doit pouvoir s'entraîner tout de suite pendant son temps sans défi.
         Parties.heal(h);
         GameManager.sendToStart(h);
-        Say.title(h, Say.t("hunter.beaten").copy().withStyle(ChatFormatting.RED),
+        Show.sign(h, Say.t("hunter.beaten").copy().withStyle(ChatFormatting.RED),
                 Say.t("hunter.beaten_sub", cooldown(h) / 60));
     }
 
