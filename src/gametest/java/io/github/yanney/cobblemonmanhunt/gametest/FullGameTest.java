@@ -12,6 +12,7 @@ import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.mojang.authlib.GameProfile;
 import io.github.yanney.cobblemonmanhunt.config.ManhuntConfig;
 import io.github.yanney.cobblemonmanhunt.game.ArenaBattles;
+import io.github.yanney.cobblemonmanhunt.game.ArenaStructure;
 import io.github.yanney.cobblemonmanhunt.game.ChaseBattles;
 import io.github.yanney.cobblemonmanhunt.game.GameManager;
 import io.github.yanney.cobblemonmanhunt.game.Legends;
@@ -35,6 +36,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -132,22 +136,24 @@ public class FullGameTest implements FabricGameTest {
     /** Le chassé gagne un duel, vole un Pokémon, réunit ses légendaires, puis bat la Team Rocket au stade. */
     @GameTest(template = EMPTY_STRUCTURE, batch = "victoire", timeoutTicks = MAX_TICKS)
     public void preyEscapesAndWinsAtTheStadium(GameTestHelper helper) {
-        preyBeats(helper, 3);
+        preyBeats(helper, 3, false);
     }
 
+    /** Avec un vrai fichier de stade, collé dans le ciel. */
     @GameTest(template = EMPTY_STRUCTURE, batch = "victoire2", timeoutTicks = MAX_TICKS)
     public void preyBeatsTwoHunters(GameTestHelper helper) {
-        preyBeats(helper, 2);
+        preyBeats(helper, 2, true);
     }
 
     /** Quatre chasseurs pour trois pouvoirs : le dernier en reçoit un en double. */
     @GameTest(template = EMPTY_STRUCTURE, batch = "victoire4", timeoutTicks = MAX_TICKS)
     public void preyBeatsFourHunters(GameTestHelper helper) {
-        preyBeats(helper, 4);
+        preyBeats(helper, 4, false);
     }
 
-    private static void preyBeats(GameTestHelper helper, int count) {
+    private static void preyBeats(GameTestHelper helper, int count, boolean stadium) {
         setup(helper, 1);
+        if (stadium) saveStadium(helper);
         ManhuntConfig cfg = ManhuntConfig.get();
         cfg.hunt.stealChoiceSeconds = 5;
         cfg.twists.traitorChance = 100;
@@ -205,8 +211,46 @@ public class FullGameTest implements FabricGameTest {
             helper.assertTrue(first.getExperience() == first.getExperienceGroup().getExperience(cfg.game.arenaLevel),
                     "aucune expérience gagnée au stade : " + first.getExperience());
             helper.assertFalse(GameManager.running(), "la partie doit être finie");
+            helper.assertTrue(!stadium || prey.getY() > 190, "le combat doit se jouer dans le stade collé : " + prey.position());
             helper.assertTrue(duels[0] == count - 1, "tous les chasseurs sauf le traître au stade : " + duels[0]);
             leave(server, all);
+        });
+    }
+
+    /** Le stade se prépare dès l'avant-dernier légendaire, en pleine traque, pour être prêt au moment d'y aller. */
+    @GameTest(template = EMPTY_STRUCTURE, batch = "stade", timeoutTicks = 600)
+    public void stadiumIsReadyBeforeTheLastLegend(GameTestHelper helper) throws Exception {
+        setup(helper, 2);
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer prey = join(helper, "Chasse", 0), hunter = join(helper, "Rocket", 1);
+        give(prey, "magikarp", 5);
+        give(hunter, "magikarp", 5);
+        saveStadium(helper);
+        Roles.choosePrey(prey.getUUID());
+        helper.assertTrue(GameManager.start(server, 60), "la partie doit démarrer");
+        helper.runAfterDelay(60, () -> {
+            helper.assertTrue(ArenaStructure.preparedLevel() == null && !ArenaStructure.pasting(), "pas de stade sans légendaire");
+            helper.assertTrue(Legends.force(prey), "un légendaire doit apparaître");
+        });
+        // Le légendaire est posé un peu plus tard, une fois son terrain chargé.
+        helper.runAfterDelay(120, () -> {
+            for (PokemonEntity e : helper.getLevel().getEntitiesOfClass(PokemonEntity.class, AABB.ofSize(prey.position(), 1400, 600, 1400))) {
+                if (!Legends.isFromThisGame(e.getPokemon())) continue;
+                Pokemon legend = e.getPokemon();
+                e.discard();
+                Parties.of(prey).add(legend);
+                break;
+            }
+            helper.assertTrue(Parties.legends(prey).size() == 1, "un légendaire sur deux");
+        });
+        helper.onEachTick(() -> tick(prey, hunter));
+        helper.runAfterDelay(260, () -> {
+            boolean ready = ArenaStructure.preparedLevel() != null, hunting = GameManager.hunting() && !GameManager.leaving();
+            GameManager.stop(server);
+            leave(server, prey, hunter);
+            helper.assertTrue(hunting, "la traque doit continuer");
+            helper.assertTrue(ready, "le stade doit être prêt avant le dernier légendaire");
+            helper.succeed();
         });
     }
 
@@ -247,7 +291,23 @@ public class FullGameTest implements FabricGameTest {
 
     // ---------------------------------------------------------------- outils
 
+    /** Enregistre un carré de sol de 41 blocs comme fichier de stade. */
+    private static void saveStadium(GameTestHelper helper) {
+        BlockPos center = helper.absolutePos(new BlockPos(4, 1, 4));
+        try {
+            ArenaStructure.save(helper.getLevel(), center.offset(-20, -1, -20), center.offset(20, 8, 20), Vec3.atBottomCenterOf(center));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static void setup(GameTestHelper helper, int goal) {
+        ArenaStructure.reset();
+        try {
+            Files.deleteIfExists(ArenaStructure.file());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
         for (int x = 0; x < 8; x++) for (int z = 0; z < 8; z++) helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
         ManhuntConfig cfg = ManhuntConfig.get();
         Vec3 arena = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(4, 1, 4)));
