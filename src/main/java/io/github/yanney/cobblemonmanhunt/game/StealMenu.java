@@ -97,6 +97,7 @@ public final class StealMenu {
         if (prey.containerMenu instanceof Menu) prey.closeContainer();
         if (pk != null && Parties.of(h).remove(pk)) {
             Component name = pk.getDisplayName(false).copy();
+            pk.heal();
             Parties.of(prey).add(pk);
             GameStats.stolen(prey);
             Say.chat(prey.getServer(), Say.t("steal.done", prey.getDisplayName(), name, h.getDisplayName())

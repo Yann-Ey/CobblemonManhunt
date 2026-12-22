@@ -27,6 +27,8 @@ final class ManhuntHud {
         Minecraft mc = Minecraft.getInstance();
         HudPayload hud = ClientGameState.hud;
         if (hud == null || mc.player == null || mc.options.hideGui) return;
+        // Pendant un combat, la place est au journal de combat de Cobblemon.
+        if (ClientGameState.inBattle()) return;
         redVeil(g);
         if (ClientGameState.hudVisible) board(g, mc, hud);
     }

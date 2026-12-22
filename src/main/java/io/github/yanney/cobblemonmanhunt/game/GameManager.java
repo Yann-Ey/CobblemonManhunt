@@ -36,6 +36,8 @@ import java.util.UUID;
 public final class GameManager {
     public enum Phase { NONE, HUNT, STADIUM }
 
+    /** Le choix du starter s'ouvre une fois le titre « tu es chassé » lu, sinon il le cache. */
+    private static final int STARTER_DELAY_SECONDS = 6;
     /** Le collage progressif du stade commence au plus tard 60 s avant la fin. */
     private static final int ARENA_LEAD_SECONDS = 60;
 
@@ -127,7 +129,6 @@ public final class GameManager {
             if (p.isSpectator()) continue;
             if (cfg.game.giveKit) giveKit(p, cfg.game);
             introduce(p, prey);
-            if (cfg.game.offerStarter && Parties.list(p).isEmpty()) offerStarter(p);
             if (Roles.power(p) == Roles.Power.COSTAUD) giveBrute(p, cfg.roles);
         }
         CobblemonManhunt.LOGGER.info("Partie lancée : {} min, graine {}, chassé {}", totalSeconds / 60, seed, prey.getScoreboardName());
@@ -139,7 +140,8 @@ public final class GameManager {
         if (p == prey) {
             Say.title(p, Say.t("start.prey").copy().withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
                     Say.t("start.prey_sub", ManhuntConfig.get().legends.goal), 10, 100, 20);
-            p.sendSystemMessage(Say.t("start.prey_help", ManhuntConfig.get().legends.goal, truceLeft / 60)
+            p.sendSystemMessage(Say.t(truceLeft > 0 ? "start.prey_help" : "start.prey_help_no_truce",
+                            ManhuntConfig.get().legends.goal, truceLeft / 60)
                     .copy().withStyle(ChatFormatting.AQUA));
         } else if (Roles.isHunter(p)) {
             Roles.Power power = Roles.power(p);
@@ -210,6 +212,11 @@ public final class GameManager {
         if (phase != Phase.NONE && srv.getTickCount() % 10 == 0) sendHud(srv);
     }
 
+    /** Fin immédiate de la trêve (tests en jeu). */
+    public static void endTruce() {
+        truceLeft = Math.min(truceLeft, 1);
+    }
+
     private static void second(MinecraftServer srv) {
         for (ServerPlayer p : srv.getPlayerList().getPlayers()) {
             if (p.level().dimension() == Level.OVERWORLD) OVERWORLD.put(p.getUUID(), p.position());
@@ -226,6 +233,11 @@ public final class GameManager {
         // Duel ou vol en cours : le chrono attend, la partie ne peut pas finir au milieu.
         if (ChaseBattles.active() && secondsLeft <= 1) return;
         secondsLeft--;
+        if (secondsLeft == totalSeconds - STARTER_DELAY_SECONDS && ManhuntConfig.get().game.offerStarter) {
+            for (ServerPlayer p : srv.getPlayerList().getPlayers()) {
+                if (!p.isSpectator() && Parties.list(p).isEmpty()) offerStarter(p);
+            }
+        }
         if (truceLeft > 0) {
             if (--truceLeft == 0) {
                 Say.titleAll(srv, Say.t("truce.over").copy().withStyle(ChatFormatting.RED), Say.t("truce.over_sub"));
@@ -262,8 +274,11 @@ public final class GameManager {
     }
 
     /** /manhunt stade : passe tout de suite au décompte du stade. */
-    public static void skipToStadium(MinecraftServer srv) {
-        if (hunting() && countdown < 0 && !ChaseBattles.active()) beginCountdown(srv, false);
+    /** Renvoie false si ce n'est pas possible maintenant (pas de traque, duel ou vol en cours). */
+    public static boolean skipToStadium(MinecraftServer srv) {
+        if (!hunting() || countdown >= 0 || ChaseBattles.active()) return false;
+        beginCountdown(srv, false);
+        return true;
     }
 
     // ---------------------------------------------------------------- stade

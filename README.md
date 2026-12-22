@@ -8,7 +8,7 @@ Requis : Cobblemon 1.8.4, Fabric API, Fabric Language Kotlin (chez tous les joue
 - `/manhunt role <joueur> pisteur|braconnier|costaud` : imposer un pouvoir (sinon tirage au sort).
 - `/manhunt stade` : passer tout de suite au final. `/manhunt stop` : tout arrêter.
 - Touches : **G** défier, **V** leurre Zoroark, **K** contre-chasse, **H** cacher le tableau. Sans touche : `/defi`, `/leurre`, `/contrechasse`.
-- Tests rapides : `/manhunt debug legendaire|mi-partie|seed <graine>`.
+- Tests rapides : `/manhunt debug legendaire|treve|mi-partie|seed <graine>`.
 
 Le stade (`arena.nbt`, non redistribuable) se met dans `config/cobblemonmanhunt/arenas/` ; celui du mod gambling est trouvé tout seul. Sans stade, le final se joue sur place.
 

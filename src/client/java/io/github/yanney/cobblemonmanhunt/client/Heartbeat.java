@@ -17,7 +17,7 @@ final class Heartbeat {
     static void tick(Minecraft client) {
         pulse *= 0.88f;
         HudPayload hud = ClientGameState.hud;
-        if (hud == null || hud.heartbeat() <= 0 || client.isPaused()) {
+        if (hud == null || hud.heartbeat() <= 0 || client.isPaused() || ClientGameState.inBattle()) {
             wait = 0;
             return;
         }

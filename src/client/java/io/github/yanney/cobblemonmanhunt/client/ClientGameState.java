@@ -35,4 +35,8 @@ public final class ClientGameState {
     static void disconnect() {
         hud = null;
     }
+
+    static boolean inBattle() {
+        return com.cobblemon.mod.common.client.CobblemonClient.INSTANCE.getBattle() != null;
+    }
 }

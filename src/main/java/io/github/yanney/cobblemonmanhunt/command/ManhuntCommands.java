@@ -67,8 +67,9 @@ public final class ManhuntCommands {
                     return 1;
                 }))
                 .then(Commands.literal("stade").executes(ctx -> {
-                    GameManager.skipToStadium(ctx.getSource().getServer());
-                    return 1;
+                    if (GameManager.skipToStadium(ctx.getSource().getServer())) return 1;
+                    ctx.getSource().sendFailure(Say.t("arena.not_now"));
+                    return 0;
                 }))
                 .then(Commands.literal("chasse").then(Commands.argument("joueur", EntityArgument.player()).executes(ctx -> {
                     ServerPlayer p = EntityArgument.getPlayer(ctx, "joueur");
@@ -131,9 +132,16 @@ public final class ManhuntCommands {
                     return 1;
                 }))
                 .then(Commands.literal("debug")
-                        // Le prochain légendaire apparaît à côté de soi.
-                        .then(Commands.literal("legendaire").executes(ctx ->
-                                GameManager.hunting() && Legends.force(ctx.getSource().getPlayerOrException()) ? 1 : 0))
+                        .then(Commands.literal("treve").executes(ctx -> {
+                            GameManager.endTruce();
+                            return 1;
+                        }))
+                        // Le prochain légendaire apparaît à côté de soi (la trêve se termine).
+                        .then(Commands.literal("legendaire").executes(ctx -> {
+                            if (!GameManager.hunting()) return 0;
+                            GameManager.endTruce();
+                            return Legends.force(ctx.getSource().getPlayerOrException()) ? 1 : 0;
+                        }))
                         .then(Commands.literal("mi-partie").executes(ctx -> {
                             if (!GameManager.hunting()) return 0;
                             Twists.mid(ctx.getSource().getServer());

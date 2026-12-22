@@ -259,6 +259,8 @@ public final class ChaseBattles {
 
     /** Une fois le vol réglé, le chasseur battu repart du point de départ. */
     static void sendBack(ServerPlayer h) {
+        // Il doit pouvoir s'entraîner tout de suite pendant son temps sans défi.
+        Parties.heal(h);
         GameManager.sendToStart(h);
         Say.title(h, Say.t("hunter.beaten").copy().withStyle(ChatFormatting.RED),
                 Say.t("hunter.beaten_sub", cooldown(h) / 60));
