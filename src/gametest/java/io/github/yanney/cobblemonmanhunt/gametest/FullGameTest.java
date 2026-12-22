@@ -287,6 +287,9 @@ public class FullGameTest implements FabricGameTest {
         ShowdownActionRequest request = actor.getRequest();
         if (request == null || request.getWait()) return;
         RandomBattleAI ai = new RandomBattleAI();
+        // Cette IA marque les Pokémon qu'elle envoie, et Cobblemon n'efface ces marques que pour ses PNJ. Sans ça, un Pokémon
+        // rappelé de force ne peut plus être renvoyé : l'IA passe son tour et le combat se bloque.
+        actor.getPokemonList().forEach(p -> p.setWillBeSwitchedIn(false));
         actor.setActionResponses(request.iterate(actor.getActivePokemon(),
                 (active, moves, force) -> ai.choose(active, battle, actor.getSide(), moves, force)));
     }
