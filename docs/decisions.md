@@ -11,7 +11,7 @@
 - Images des Pokémon : pixel art de Pokémon Noir et Blanc, **jamais dans Git** (non redistribuable), lues dans le pack de textures privé `pokemon-pixel-art.zip`.
 
 Choix par défaut de Claude (réversibles dans le menu ou la config, à valider en jeu) :
-- Chassé = l'hôte, contre 1 à 3 chasseurs ; 90 min ; trêve de 10 min ; pas d'épée ni d'arc entre joueurs ; Nether et End fermés pendant la traque.
+- Chassé = l'hôte, contre 1 à 4 chasseurs ; 90 min ; trêve de 10 min ; pas d'épée ni d'arc entre joueurs ; Nether et End fermés pendant la traque.
 - 9 légendaires en tout, niveaux 30 à 62, taux de capture 45. Un légendaire mis K.O. est perdu pour tout le monde.
 - Expérience de combat ×5 en plus du ×2 de Cobblemon. Perdre contre un Pokémon sauvage ne coûte rien.
 - Battre un chasseur : vol d'un Pokémon au choix, 3 min de répit, 5 min sans défi pour le battu.

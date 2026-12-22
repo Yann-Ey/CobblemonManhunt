@@ -4,7 +4,7 @@ Règle : un test est **OK** seulement avec une preuve (capture d'écran ou ligne
 
 ## Joués par la machine (`./gradlew runGametest`, joueurs simulés)
 - Défi pendant un combat sauvage : il est coupé, le chassé perd, la Team Rocket gagne.
-- Duel gagné, vol d'un Pokémon, répit, légendaire posé au loin, stade, traître révélé, victoire du chassé.
+- Avec 2, 3 et 4 chasseurs : duel gagné, vol d'un Pokémon, répit, légendaire posé au loin, stade contre tous sauf le traître, victoire du chassé.
 - Le leurre trompe le traqueur ; le tableau d'un chasseur ne montre pas les infos du chassé.
 
 ## Vus avec deux vrais jeux connectés (2026-12-22, joueurs pilotés par un script)
