@@ -12,6 +12,7 @@ import io.github.yanney.cobblemonmanhunt.game.GameSetup;
 import io.github.yanney.cobblemonmanhunt.game.Legends;
 import io.github.yanney.cobblemonmanhunt.game.Roles;
 import io.github.yanney.cobblemonmanhunt.game.Say;
+import io.github.yanney.cobblemonmanhunt.game.Show;
 import io.github.yanney.cobblemonmanhunt.game.Twists;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -21,13 +22,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
  * /manhunt menu | start [minutes] | stop | stade
  * /manhunt chasse &lt;joueur&gt; ; /manhunt role &lt;joueur&gt; pisteur|braconnier|costaud
  * /manhunt arena build | save &lt;coin1&gt; &lt;coin2&gt; ; /manhunt setarena
- * /manhunt debug legendaire | mi-partie | seed &lt;graine&gt;   (tests rapides et plan B en tournage)
+ * /manhunt debug legendaire | mi-partie | pantheon | seed &lt;graine&gt;   (tests rapides et plan B en tournage)
  * /defi, /leurre, /contrechasse : mêmes actions que les touches, pour tous les joueurs.
  */
 public final class ManhuntCommands {
@@ -145,6 +147,11 @@ public final class ManhuntCommands {
                         .then(Commands.literal("mi-partie").executes(ctx -> {
                             if (!GameManager.hunting()) return 0;
                             Twists.mid(ctx.getSource().getServer());
+                            return 1;
+                        }))
+                        // Le Panthéon de fin, avec l'équipe et les scores actuels.
+                        .then(Commands.literal("pantheon").executes(ctx -> {
+                            Show.hall(ctx.getSource().getServer(), List.of(ctx.getSource().getPlayerOrException()), Say.t("end.prey_wins"));
                             return 1;
                         }))
                         .then(Commands.literal("seed")

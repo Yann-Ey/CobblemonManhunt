@@ -51,7 +51,7 @@ public final class Twists {
 
     public static void second(MinecraftServer server) {
         if (counterLeft > 0 && --counterLeft == 0) {
-            Say.titleAll(server, Say.t("counter.over").copy().withStyle(ChatFormatting.RED), Say.t("counter.over_sub"));
+            Show.signAll(server, Say.t("counter.over").copy().withStyle(ChatFormatting.RED), Say.t("counter.over_sub"));
         }
         if (decoy != null && (--decoyLeft <= 0 || decoy.isRemoved())) {
             ServerPlayer prey = Roles.prey(server);
@@ -77,8 +77,8 @@ public final class Twists {
             if (random.nextInt(100) < cfg.traitorChance) traitor = hunters.get(random.nextInt(hunters.size())).getUUID();
             for (ServerPlayer h : hunters) {
                 boolean is = h.getUUID().equals(traitor);
-                Say.title(h, Say.t(is ? "traitor.you" : "traitor.not_you").copy().withStyle(is ? ChatFormatting.DARK_PURPLE : ChatFormatting.RED),
-                        Say.t(is ? "traitor.you_sub" : "traitor.not_you_sub"), 10, 120, 20);
+                Show.sign(h, Say.t(is ? "traitor.you" : "traitor.not_you").copy().withStyle(is ? ChatFormatting.DARK_PURPLE : ChatFormatting.RED),
+                        Say.t(is ? "traitor.you_sub" : "traitor.not_you_sub"));
                 if (is) h.sendSystemMessage(Say.t("traitor.rules").copy().withStyle(ChatFormatting.DARK_PURPLE));
                 Say.sound(h, SoundEvents.ELDER_GUARDIAN_CURSE, 1f);
             }
@@ -86,7 +86,7 @@ public final class Twists {
         }
         if (cfg.counterHunt && prey != null) {
             counterReady = true;
-            Say.title(prey, Say.t("counter.ready").copy().withStyle(ChatFormatting.AQUA), Say.t("counter.ready_sub"), 10, 100, 20);
+            Show.sign(prey, Say.t("counter.ready").copy().withStyle(ChatFormatting.AQUA), Say.t("counter.ready_sub"));
             Say.sound(prey, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f);
         }
     }
@@ -122,7 +122,7 @@ public final class Twists {
         counterLeft = ManhuntConfig.get().twists.counterHuntSeconds;
         MinecraftServer server = p.getServer();
         for (ServerPlayer o : server.getPlayerList().getPlayers()) {
-            Say.title(o, Say.t("counter.title").copy().withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
+            Show.sign(o, Say.t("counter.title").copy().withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
                     Say.t(Roles.isPrey(o) ? "counter.prey" : "counter.hunters", counterLeft / 60));
         }
         Say.soundAll(server, SoundEvents.ENDER_DRAGON_GROWL, 1.2f);

@@ -6,6 +6,7 @@ import com.cobblemon.mod.common.battles.BattleRegistry;
 import com.cobblemon.mod.common.battles.BattleStartResult;
 import com.cobblemon.mod.common.battles.SuccessfulBattleStart;
 import io.github.yanney.cobblemonmanhunt.CobblemonManhunt;
+import io.github.yanney.cobblemonmanhunt.network.ScenePayload;
 import net.minecraft.ChatFormatting;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -29,6 +30,8 @@ public final class ArenaBattles {
     private static UUID battleId;
     private static UUID opponent;
     private static int startIn = -1;
+    /** Ticks restants de l'écran de duel, -1 = pas affiché. */
+    private static int fightIn = -1;
 
     private ArenaBattles() {}
 
@@ -37,6 +40,7 @@ public final class ArenaBattles {
         battleId = null;
         opponent = null;
         startIn = -1;
+        fightIn = -1;
     }
 
     public static void begin(List<ServerPlayer> hunters, boolean heal) {
@@ -47,7 +51,7 @@ public final class ArenaBattles {
     }
 
     public static int remaining() {
-        return WAITING.size() + (battleId != null ? 1 : 0);
+        return WAITING.size() + (battleId != null || fightIn >= 0 ? 1 : 0);
     }
 
     public static void tick(MinecraftServer server) {
@@ -59,6 +63,10 @@ public final class ArenaBattles {
                 WAITING.addFirst(opponent);
                 startIn = DELAY_TICKS;
             }
+            return;
+        }
+        if (fightIn >= 0) {
+            if (--fightIn < 0) fight(server);
             return;
         }
         if (startIn < 0 || startIn-- > 0) return;
@@ -79,14 +87,27 @@ public final class ArenaBattles {
             if (h != null && !Parties.canFight(h)) h = null;
         }
         if (h == null) {
-            GameManager.finish(server, true, Say.t("end.escaped", prey.getDisplayName()));
+            GameManager.finish(server, prey, true, Say.t("end.escaped", prey.getDisplayName()));
             return;
         }
         Parties.heal(h);
         if (healBetween) Parties.heal(prey);
-        Say.titleAll(server, Say.t("arena.battle").copy().withStyle(ChatFormatting.RED),
-                Say.t("challenge.vs", prey.getDisplayName(), h.getDisplayName()).copy().withStyle(ChatFormatting.GOLD));
+        Show.versus(server.getPlayerList().getPlayers(), prey, h);
         Say.soundAll(server, SoundEvents.RAID_HORN, 1.2f);
+        startIn = -1;
+        fightIn = ScenePayload.VERSUS_TICKS;
+    }
+
+    /** L'écran de duel est fini : le combat commence. */
+    private static void fight(MinecraftServer server) {
+        ServerPlayer prey = Roles.prey(server);
+        ServerPlayer h = server.getPlayerList().getPlayer(opponent);
+        if (prey == null || h == null) {
+            // Parti entre-temps : on recommence, avec le suivant si c'est le chasseur.
+            if (h != null) WAITING.addFirst(opponent);
+            startIn = DELAY_TICKS;
+            return;
+        }
         BattleStartResult result = ChaseBattles.duel(prey, h, false);
         if (result instanceof SuccessfulBattleStart ok) {
             battleId = ok.getBattle().getBattleId();
@@ -108,12 +129,13 @@ public final class ArenaBattles {
         }
         ServerPlayer h = server.getPlayerList().getPlayer(opponent);
         if (!preyWon) {
-            GameManager.finish(server, false, Say.t("end.caught", h == null ? "?" : h.getDisplayName()));
+            GameManager.finish(server, h, false, Say.t("end.caught", h == null ? "?" : h.getDisplayName()));
             return;
         }
         GameStats.duelWon(prey);
         if (!WAITING.isEmpty()) {
-            Say.chat(server, Say.t("arena.next", prey.getDisplayName(), WAITING.size()).copy().withStyle(ChatFormatting.YELLOW));
+            Show.notice(prey, Say.t("notice.next", WAITING.size()).copy().withStyle(ChatFormatting.YELLOW),
+                    Say.t("arena.next", prey.getDisplayName(), WAITING.size()).copy().withStyle(ChatFormatting.YELLOW));
         }
         startIn = DELAY_TICKS;
     }

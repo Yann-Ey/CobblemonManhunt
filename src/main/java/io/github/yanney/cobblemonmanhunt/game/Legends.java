@@ -10,7 +10,10 @@ import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.cobblemon.mod.common.pokemon.Species;
 import io.github.yanney.cobblemonmanhunt.CobblemonManhunt;
 import io.github.yanney.cobblemonmanhunt.config.ManhuntConfig;
+import io.github.yanney.cobblemonmanhunt.network.HudPayload;
+import io.github.yanney.cobblemonmanhunt.network.NoticePayload;
 import net.minecraft.ChatFormatting;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
@@ -31,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
 
@@ -44,6 +48,8 @@ public final class Legends {
     private static final int TICKET_RADIUS = 3;
     /** Au-delà, le légendaire est ramené à son point (il ne doit pas sortir de la zone chargée). */
     private static final double TETHER = 24;
+    /** En blocs : distance où la barre de vie du légendaire s'affiche. */
+    private static final double BAR_RANGE = 48;
     private static final TicketType<ChunkPos> TICKET =
             TicketType.create("cobblemonmanhunt_legendaire", Comparator.comparingLong(ChunkPos::toLong));
 
@@ -109,7 +115,8 @@ public final class Legends {
         announce(server, cfg);
         boolean busy = entity() instanceof PokemonEntity pe && pe.isBattling();
         if (age >= cfg.lifetimeSeconds && !busy) {
-            Say.chat(server, Say.t("legend.fled", name()).copy().withStyle(ChatFormatting.GRAY));
+            Component text = Say.t("legend.fled", name());
+            Show.notice(server, NoticePayload.STAR, text, text.copy().withStyle(ChatFormatting.GRAY));
             finish(true);
         }
     }
@@ -168,9 +175,14 @@ public final class Legends {
         grounded = true;
     }
 
-    private static void spawnEntity() {
+    /** Niveau du légendaire en cours : les suivants sont de plus en plus forts. */
+    private static int levelNow() {
         ManhuntConfig.LegendSettings cfg = ManhuntConfig.get().legends;
-        Pokemon pk = current.create(Math.min(100, cfg.firstLevel + cfg.levelStep * (spawned - 1)));
+        return Math.min(100, cfg.firstLevel + cfg.levelStep * (spawned - 1));
+    }
+
+    private static void spawnEntity() {
+        Pokemon pk = current.create(levelNow());
         pk.getPersistentData().putInt(TAG, gameId);
         PokemonEntity entity = new PokemonEntity(level, pk, CobblemonEntities.POKEMON);
         Vec3 at = Vec3.atBottomCenterOf(spot);
@@ -206,8 +218,14 @@ public final class Legends {
     private static void announce(MinecraftServer server, ManhuntConfig.LegendSettings cfg) {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             if (age != Math.max(1, headStart(p, cfg))) continue;
-            Say.title(p, name().copy().withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD),
-                    Say.t(Roles.isPrey(p) ? "legend.appears_prey" : "legend.appears", cfg.headStartSeconds));
+            Component title = name().copy().withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD);
+            Component subtitle = Say.t(Roles.isPrey(p) ? "legend.appears_prey" : "legend.appears", cfg.headStartSeconds);
+            Show.boss(p, entity() instanceof PokemonEntity pe ? pe.getPokemon() : current.create(levelNow()), title, subtitle);
+            // Lue après l'entrée du légendaire ; un client sans le mod a déjà le titre.
+            if (ServerPlayNetworking.canSend(p, NoticePayload.TYPE)) {
+                Component text = Roles.isPrey(p) ? Say.t("notice.legend_prey", cfg.headStartSeconds) : Say.t("notice.legend");
+                Show.notice(p, NoticePayload.STAR, null, text, text);
+            }
             Say.sound(p, SoundEvents.LIGHTNING_BOLT_THUNDER, 1.2f);
         }
     }
@@ -234,6 +252,15 @@ public final class Legends {
         return current == null ? Component.empty() : current.getTranslatedName();
     }
 
+    /** Barre de vie du légendaire, pour un joueur qui l'a vu apparaître et qui est près de lui. */
+    static Optional<HudPayload.Boss> bar(ServerPlayer p) {
+        if (!visibleTo(p) || !(entity() instanceof PokemonEntity e) || e.level() != p.level() || p.distanceTo(e) > BAR_RANGE) {
+            return Optional.empty();
+        }
+        Pokemon pk = e.getPokemon();
+        return Optional.of(new HudPayload.Boss(Show.mon(pk), pk.getCurrentHealth() * 1000 / Math.max(1, pk.getMaxHealth())));
+    }
+
     public static int fleesIn() {
         return Math.max(0, ManhuntConfig.get().legends.lifetimeSeconds - age);
     }
@@ -252,8 +279,10 @@ public final class Legends {
         ServerPlayer p = event.getPlayer();
         MinecraftServer server = p.getServer();
         boolean prey = Roles.isPrey(p);
-        Say.chat(server, Say.t(prey ? "legend.caught_prey" : "legend.caught_hunter", p.getDisplayName(), pk.getDisplayName(false))
-                .copy().withStyle(prey ? ChatFormatting.AQUA : ChatFormatting.RED));
+        ChatFormatting color = prey ? ChatFormatting.AQUA : ChatFormatting.RED;
+        Show.notice(p, Say.t("notice.caught", pk.getDisplayName(false)).copy().withStyle(color),
+                Say.t(prey ? "legend.caught_prey" : "legend.caught_hunter", p.getDisplayName(), pk.getDisplayName(false))
+                        .copy().withStyle(color));
         Say.soundAll(server, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, prey ? 1f : 0.7f);
         GameStats.legend(p);
         finish(false);
@@ -264,8 +293,8 @@ public final class Legends {
         Pokemon killed = event.getKilled().getOriginalPokemon();
         if (!GameManager.hunting() || current == null || !isFromThisGame(killed) || killed.isPlayerOwned()) return;
         for (ServerPlayer p : event.getBattle().getPlayers()) {
-            Say.chat(p.getServer(), Say.t("legend.fainted", p.getDisplayName(), killed.getDisplayName(false))
-                    .copy().withStyle(ChatFormatting.GRAY));
+            Show.notice(p, Say.t("notice.fainted", killed.getDisplayName(false)),
+                    Say.t("legend.fainted", p.getDisplayName(), killed.getDisplayName(false)).copy().withStyle(ChatFormatting.GRAY));
             break;
         }
         // L'entité est retirée par Cobblemon à la fin du combat.

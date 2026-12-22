@@ -1,10 +1,12 @@
 package io.github.yanney.cobblemonmanhunt.client;
 
+import io.github.yanney.cobblemonmanhunt.client.FairGui.Sprite;
 import io.github.yanney.cobblemonmanhunt.network.OpenSetupPayload;
 import io.github.yanney.cobblemonmanhunt.network.SetupOption;
 import io.github.yanney.cobblemonmanhunt.network.StartGamePayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -22,43 +24,32 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Menu de début de partie, façon menu d'hôte UHC : catégories à gauche, réglages en cartes cliquables
- * (interrupteurs et boutons − / +), résumé et « Lancer la partie » en bas. Tout est envoyé au serveur
- * (qui vérifie les droits et borne les valeurs) au moment d'enregistrer ou de lancer.
+ * Menu de début de partie : un stand de fête foraine. Enseigne et mascotte en haut, catégories sous le store, réglages sur
+ * des fiches punaisées, joueurs et boutons sur le comptoir. Tout est envoyé au serveur (qui vérifie les droits et borne les
+ * valeurs) au moment d'enregistrer ou de lancer.
  */
 public class SetupScreen extends Screen {
-    private static final String[][] CATEGORIES = {
-            {"game", "minecraft:clock"},
-            {"hunt", "minecraft:recovery_compass"},
-            {"legends", "minecraft:nether_star"},
-            {"twists", "minecraft:ender_eye"},
-    };
+    private static final String[] CATEGORIES = {"game", "hunt", "legends", "twists"};
     /** Réglage → interrupteur dont il dépend (grisé quand l'interrupteur est coupé). */
     private static final Map<String, String> DEPENDS = Map.of("traitor_chance", "traitor");
-
-    private static final int SCREEN = 0xFF1E3628;
-    private static final int SCREEN_LINE = 0xFF182C21;
-    private static final int SCREEN_TEXT = 0xFF8FE3A8;
-    private static final int CARD = 0xFF2A4A36;
-    private static final int CARD_HOVER = 0xFF356049;
-    private static final int CARD_OFF = 0xFF243A2E;
-    private static final int OUTLINE = 0xFF101014;
-    private static final int RED = 0xFFD6262E, RED_L = 0xFFF66864, RED_D = 0xFF840E16;
-    private static final int CARD_H = 30;
-    private static final int GAP = 4;
+    private static final String SIGN = "Manhunt";
+    private static final int[] PINS = {0xFFD8443A, 0xFF3F7FD8, 0xFF58A84C};
+    private static final int CARD_H = 50, GAP = 8, SIGN_H = 32, COUNTER_H = 34, MAX_ROWS = 3;
+    /** De l'enseigne aux premières fiches : enseigne, store, catégories. */
+    private static final int ABOVE_CARDS = SIGN_H + 6 + 24 + 22;
 
     private final OpenSetupPayload info;
     private final Map<String, SetupOption> options = new LinkedHashMap<>();
     private final Map<String, Integer> initial = new LinkedHashMap<>();
-    private final List<PokeButton> tabs = new ArrayList<>();
+    private final List<FairButton> tabs = new ArrayList<>();
     private String category = "game";
     private int scroll;
     private int age;
 
     // Disposition (calculée dans init)
-    private int px, py, pw, ph;
-    private int gx, gy, gw, gh;
-    private int cols, cardW;
+    private int x, y, w, h;
+    private int cardsX, cardsY, cardW, cols, visibleRows;
+    private int buttonsLeft;
 
     public SetupScreen(OpenSetupPayload info) {
         super(Component.translatable("setup.cobblemonmanhunt.title"));
@@ -72,56 +63,54 @@ public class SetupScreen extends Screen {
     @Override
     protected void init() {
         tabs.clear();
-        pw = Math.min(392, width - 12);
-        ph = Math.min(236, height - 10);
-        px = (width - pw) / 2;
-        py = (height - ph) / 2;
-        int sideW = pw >= 330 ? 88 : 70;
-        gx = px + sideW + 10;
-        gy = py + 24;
-        gw = px + pw - 6 - gx;
-        gh = ph - 24 - 34;
-        cols = gw >= 250 ? 2 : 1;
-        cardW = (gw - 8 - (cols - 1) * GAP) / cols;
+        w = Math.min(378, width - 14) / 36 * 36 + 18;
+        if (w > width - 4) w -= 36;
+        cols = w >= 330 ? 3 : 2;
+        visibleRows = Mth.clamp((height - 6 - ABOVE_CARDS - COUNTER_H - 6 + GAP) / (CARD_H + GAP), 1, MAX_ROWS);
+        h = ABOVE_CARDS + visibleRows * (CARD_H + GAP) + COUNTER_H;
+        x = (width - w) / 2;
+        y = Math.max(2, (height - h) / 2);
+        cardsX = x + 24;
+        cardsY = y + ABOVE_CARDS;
+        cardW = (w - 48 - (cols - 1) * GAP) / cols;
 
-        int ty = py + 24;
-        for (String[] c : CATEGORIES) {
-            String id = c[0];
-            PokeButton b = new PokeButton(px + 6, ty, sideW, 20,
-                    Component.literal("    ").append(Component.translatable("setup.cobblemonmanhunt.cat." + id)),
-                    btn -> selectCategory(id), PokeButton.DARK);
+        int tabW = (w - 48 - 3 * 4) / 4;
+        for (int i = 0; i < CATEGORIES.length; i++) {
+            String id = CATEGORIES[i];
+            FairButton b = new FairButton(cardsX + i * (tabW + 4), y + SIGN_H + 32, tabW, 15,
+                    Component.translatable("setup.cobblemonmanhunt.cat." + id), btn -> selectCategory(id), FairButton.Look.TAB);
             b.setSelected(id.equals(category));
             tabs.add(addRenderableWidget(b));
-            ty += 23;
         }
 
-        int by = py + ph - 26;
-        int right = px + pw - 6;
-        int startW = Math.min(104, pw / 4 + 10);
-        addRenderableWidget(new PokeButton(right - startW, by, startW, 20,
-                Component.literal("▶ ").append(Component.translatable(info.running() ? "setup.cobblemonmanhunt.restart"
-                        : "setup.cobblemonmanhunt.start")), b -> send(StartGamePayload.START), PokeButton.GREEN));
-        int x = right - startW - 4;
-        addRenderableWidget(new PokeButton(x - 58, by, 58, 20, Component.translatable("setup.cobblemonmanhunt.save"),
-                b -> send(StartGamePayload.SAVE), PokeButton.DARK));
-        x -= 62;
-        if (info.running()) {
-            addRenderableWidget(new PokeButton(x - 54, by, 54, 20, Component.literal("■ ")
-                    .append(Component.translatable("setup.cobblemonmanhunt.stop_short")), b -> send(StartGamePayload.STOP), RED_D));
-            x -= 58;
-        }
-        addRenderableWidget(new PokeButton(x - 48, by, 48, 20, Component.translatable("gui.cancel"), b -> onClose(),
-                0xFF5A5A66));
-        summaryRight = x - 52;
+        int by = counterY() + 5;
+        int right = x + w - 8;
+        int startW = w >= 330 ? 104 : 84;
+        addRenderableWidget(new FairButton(right - startW, by, startW, 25, Component.translatable(info.running()
+                ? "setup.cobblemonmanhunt.restart" : "setup.cobblemonmanhunt.start"),
+                b -> send(StartGamePayload.START), FairButton.Look.CLOTH));
+        buttonsLeft = right - startW;
+        woodButton("setup.cobblemonmanhunt.save", by, StartGamePayload.SAVE);
+        if (info.running()) woodButton("setup.cobblemonmanhunt.stop_short", by, StartGamePayload.STOP);
         scroll = Mth.clamp(scroll, 0, maxScroll());
     }
 
-    private int summaryRight;
+    /** Petit bouton en bois, posé à gauche du précédent. */
+    private void woodButton(String key, int by, int action) {
+        Component text = Component.translatable(key);
+        int bw = font.width(text) + 12;
+        buttonsLeft -= bw + 4;
+        addRenderableWidget(new FairButton(buttonsLeft, by + 4, bw, 17, text, b -> send(action), FairButton.Look.WOOD));
+    }
+
+    private int counterY() {
+        return y + h - COUNTER_H;
+    }
 
     private void selectCategory(String id) {
         category = id;
         scroll = 0;
-        for (int i = 0; i < tabs.size(); i++) tabs.get(i).setSelected(CATEGORIES[i][0].equals(id));
+        for (int i = 0; i < tabs.size(); i++) tabs.get(i).setSelected(CATEGORIES[i].equals(id));
     }
 
     private void send(int action) {
@@ -145,18 +134,13 @@ public class SetupScreen extends Screen {
         return (visible().size() + cols - 1) / cols;
     }
 
-    private int visibleRows() {
-        return Math.max(1, (gh - 16 + GAP) / (CARD_H + GAP));
-    }
-
     private int maxScroll() {
-        return Math.max(0, rows() - visibleRows());
+        return Math.max(0, rows() - visibleRows);
     }
 
     private boolean enabled(SetupOption o) {
         String dep = DEPENDS.get(o.key());
-        if (dep == null) return true;
-        SetupOption d = options.get(dep);
+        SetupOption d = dep == null ? null : options.get(dep);
         return d == null || d.value() != 0;
     }
 
@@ -167,7 +151,7 @@ public class SetupScreen extends Screen {
         return switch (o.kind()) {
             case SetupOption.BOOL -> Component.translatable(v != 0 ? "setup.cobblemonmanhunt.on" : "setup.cobblemonmanhunt.off");
             case SetupOption.MINUTES -> Component.literal(v + " min");
-            case SetupOption.PERCENT -> Component.literal(v + " %");
+            case SetupOption.PERCENT -> Component.literal(v + "%");
             case SetupOption.SECONDS -> Component.literal(v >= 60 && v % 60 == 0 ? (v / 60) + " min" : v + " s");
             case SetupOption.ONE_IN -> Component.translatable("setup.cobblemonmanhunt.one_in", v);
             case SetupOption.PLAYER -> Component.literal(v < info.players().size() ? info.players().get(v) : "?");
@@ -189,24 +173,6 @@ public class SetupScreen extends Screen {
         return new ItemStack(item);
     }
 
-    private int value(String key, int fallback) {
-        SetupOption o = options.get(key);
-        return o == null ? fallback : o.value();
-    }
-
-    /** Résumé en trois lignes courtes : qui et combien de temps, l'objectif, les rebondissements. */
-    private List<Component> summary() {
-        Component dot = Component.literal("  ·  ").withStyle(s -> s.withColor(0xFFFFB0A8));
-        int prey = value("prey", 0);
-        String name = prey < info.players().size() ? info.players().get(prey) : "?";
-        return List.of(
-                Component.translatable("setup.cobblemonmanhunt.sum.prey", name, Math.max(0, info.players().size() - 1)),
-                Component.empty().append(Component.translatable("setup.cobblemonmanhunt.sum.goal", value("goal", 6), value("duration", 90)))
-                        .append(dot).append(Component.translatable("setup.cobblemonmanhunt.sum.truce", value("truce", 10))),
-                Component.translatable(value("traitor", 0) != 0
-                        ? "setup.cobblemonmanhunt.sum.traitor" : "setup.cobblemonmanhunt.sum.no_traitor"));
-    }
-
     // ---------------------------------------------------------------- dessin
 
     @Override
@@ -214,260 +180,172 @@ public class SetupScreen extends Screen {
         age++;
     }
 
-    private float intro(float partialTick) {
-        float t = Math.min(1f, (age + partialTick) / 6f);
-        return 1 - (1 - t) * (1 - t);
-    }
-
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         renderBackground(g, mouseX, mouseY, partialTick);
-        float k = intro(partialTick);
-        g.pose().pushPose();
-        g.pose().translate(0, (1 - k) * 16, 0);
-        int my = mouseY - Math.round((1 - k) * 16);
-        drawShell(g);
-        drawHeader(g);
-        drawSidebarExtras(g);
-        drawGrid(g, mouseX, my);
-        drawFooter(g);
-        for (var c : children()) if (c instanceof net.minecraft.client.gui.components.Renderable r) r.render(g, mouseX, my, partialTick);
-        // Icônes des catégories, par-dessus les boutons
-        for (int i = 0; i < tabs.size(); i++) {
-            PokeButton b = tabs.get(i);
-            g.pose().pushPose();
-            g.pose().translate(b.getX() + 3, b.getY() + 2, 0);
-            g.renderItem(icon(CATEGORIES[i][1]), 0, 0);
-            g.pose().popPose();
-        }
-        SetupOption hovered = cardAt(mouseX, my);
-        if (hovered != null) {
-            List<Component> tip = new ArrayList<>();
-            tip.add(label(hovered).copy().withStyle(s -> s.withColor(0xFFFFC83D)));
-            for (var line : font.split(description(hovered), 200)) {
-                tip.add(Component.literal(toString(line)).withStyle(s -> s.withColor(0xFFC8C8C8)));
-            }
-            g.renderComponentTooltip(font, tip, mouseX, my);
-        }
-        g.pose().popPose();
-    }
-
-    private static String toString(net.minecraft.util.FormattedCharSequence seq) {
-        StringBuilder sb = new StringBuilder();
-        seq.accept((i, style, cp) -> {
-            sb.appendCodePoint(cp);
-            return true;
-        });
-        return sb.toString();
-    }
-
-    @Override
-    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(g, mouseX, mouseY, partialTick);
-    }
-
-    /** Coque rouge du Pokédex, avec reflets et ombre. */
-    private void drawShell(GuiGraphics g) {
-        int x = px, y = py, w = pw, h = ph;
-        g.fill(x + 3, y + 3, x + w + 3, y + h + 3, 0x66000000);
-        g.fill(x, y, x + w, y + h, OUTLINE);
-        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, RED);
-        g.fill(x + 1, y + 1, x + w - 1, y + 3, RED_L);
-        g.fill(x + 1, y + 1, x + 3, y + h - 1, RED_L);
-        g.fill(x + 1, y + h - 3, x + w - 1, y + h - 1, RED_D);
-        g.fill(x + w - 3, y + 1, x + w - 1, y + h - 1, RED_D);
-        // Séparation entre l'en-tête et le corps
-        g.fill(x + 3, y + 19, x + w - 3, y + 20, RED_D);
-        g.fill(x + 3, y + 20, x + w - 3, y + 21, RED_L);
-    }
-
-    private void drawHeader(GuiGraphics g) {
-        // Grand voyant bleu + trois petits voyants, comme le Gamble Dex
-        int lx = px + 10, ly = py + 10;
-        g.fill(lx - 6, ly - 6, lx + 7, ly + 7, OUTLINE);
-        g.fill(lx - 5, ly - 5, lx + 6, ly + 6, 0xFFE8E8EE);
-        g.fill(lx - 4, ly - 4, lx + 5, ly + 5, 0xFF2D8FE0);
-        g.fill(lx - 3, ly - 3, lx + 1, ly + 1, 0xFF9AD4FF);
-        int[] leds = {0xFFFF5050, 0xFFFFD040, 0xFF50D060};
-        for (int i = 0; i < 3; i++) {
-            int bx = px + 22 + i * 6;
-            g.fill(bx, py + 5, bx + 4, py + 9, OUTLINE);
-            g.fill(bx + 1, py + 6, bx + 3, py + 8, leds[i]);
-        }
-        g.drawString(font, Component.literal("COBBLEMON MANHUNT"), px + 42, py + 6, 0xFFFFFFFF, true);
-        // À droite : joueurs connectés, état de la partie
-        Component state;
-        int stateColor;
-        if (info.running()) {
-            int s = info.secondsLeft();
-            state = Component.translatable("setup.cobblemonmanhunt.state.running", String.format("%d:%02d", s / 60, s % 60));
-            stateColor = 0xFFFFE27A;
-        } else {
-            state = Component.translatable("setup.cobblemonmanhunt.state.ready");
-            stateColor = 0xFF8FFFB0;
-        }
-        Component players = Component.translatable("setup.cobblemonmanhunt.players", info.players().size());
-        int sw = font.width(state) + 8;
-        int sx = px + pw - 6 - sw;
-        g.fill(sx, py + 4, sx + sw, py + 16, OUTLINE);
-        g.fill(sx + 1, py + 5, sx + sw - 1, py + 15, RED_D);
-        g.drawString(font, state, sx + 4, py + 6, stateColor, false);
-        int pwid = font.width(players);
-        if (sx - pwid - 8 > px + 42 + font.width("COBBLEMON MANHUNT")) {
-            g.drawString(font, players, sx - pwid - 6, py + 6, 0xFFFFE0DC, false);
-        }
-    }
-
-    /** Sous les catégories : la liste des joueurs connectés, sur un petit écran. */
-    private void drawSidebarExtras(GuiGraphics g) {
-        int top = py + 24 + CATEGORIES.length * 23 + 2;
-        int bottom = py + ph - 32;
-        int w = gx - 10 - (px + 6);
-        if (bottom - top < 24) return;
-        int x = px + 6;
-        g.fill(x, top, x + w, bottom, OUTLINE);
-        g.fill(x + 1, top + 1, x + w - 1, bottom - 1, SCREEN);
-        g.drawString(font, Component.translatable("setup.cobblemonmanhunt.players_title"), x + 4, top + 4, SCREEN_TEXT, false);
-        int y = top + 15;
-        for (String name : info.players()) {
-            if (y + 9 > bottom - 2) {
-                g.drawString(font, "…", x + 4, y - 2, 0xFFC8C8C8, false);
-                break;
-            }
-            g.fill(x + 4, y + 2, x + 7, y + 5, 0xFF50D060);
-            g.drawString(font, font.plainSubstrByWidth(name, w - 14), x + 10, y, 0xFFE8E8EE, false);
-            y += 10;
-        }
-    }
-
-    private void drawGrid(GuiGraphics g, int mouseX, int mouseY) {
-        int x = gx, y = gy;
-        g.fill(x - 1, y - 1, x + gw + 1, y + gh + 1, OUTLINE);
-        g.fill(x, y, x + gw, y + gh, SCREEN);
-        for (int ly = y + 2; ly < y + gh; ly += 3) g.fill(x, ly, x + gw, ly + 1, SCREEN_LINE);
-        g.drawString(font, Component.translatable("setup.cobblemonmanhunt.cat." + category).getString().toUpperCase(),
-                x + 5, y + 4, SCREEN_TEXT, false);
-
+        drawStand(g);
+        drawSign(g, partialTick);
         List<SetupOption> list = visible();
-        int vis = visibleRows();
         for (int i = 0; i < list.size(); i++) {
-            int row = i / cols - scroll, col = i % cols;
-            if (row < 0 || row >= vis) continue;
-            int cx = x + 4 + col * (cardW + GAP), cy = y + 15 + row * (CARD_H + GAP);
-            drawCard(g, list.get(i), cx, cy, mouseX, mouseY);
+            int row = i / cols - scroll;
+            if (row >= 0 && row < visibleRows) drawCard(g, list.get(i), i, mouseX, mouseY);
         }
-        // Barre de défilement
-        if (maxScroll() > 0) {
-            int track = gh - 18;
-            int knob = Math.max(10, track * vis / rows());
-            int ky = y + 15 + (track - knob) * scroll / maxScroll();
-            g.fill(x + gw - 4, y + 15, x + gw - 2, y + 15 + track, SCREEN_LINE);
-            g.fill(x + gw - 4, ky, x + gw - 2, ky + knob, SCREEN_TEXT);
+        drawScrollBar(g);
+        String hoveredPlayer = drawPlayers(g, mouseX, mouseY);
+        for (var c : children()) if (c instanceof Renderable r) r.render(g, mouseX, mouseY, partialTick);
+        SetupOption hovered = cardAt(mouseX, mouseY);
+        if (hovered != null) FairGui.tooltip(g, font, label(hovered), description(hovered), mouseX, mouseY);
+        else if (hoveredPlayer != null) FairGui.tooltip(g, font, Component.literal(hoveredPlayer), null, mouseX, mouseY);
+    }
+
+    /** Montants, panneau du fond, comptoir et store. */
+    private void drawStand(GuiGraphics g) {
+        int top = y + SIGN_H + 6, counter = counterY();
+        FairGui.board(g, x + 5, top + 10, 14, counter - top - 8, true);
+        FairGui.board(g, x + w - 19, top + 10, 14, counter - top - 8, true);
+        FairGui.board(g, x + 14, top + 10, w - 28, counter - top - 8, false);
+        FairGui.awning(g, x, top, w / 18);
+        FairGui.shadow(g, x, counter, w, COUNTER_H);
+        FairGui.board(g, x, counter, w, COUNTER_H, true);
+        g.fill(x + 1, counter + 1, x + w - 1, counter + 3, 0xFF9A6C42);
+    }
+
+    /** Enseigne au bout de ses chaînes, qui tombe et rebondit à l'ouverture, et mascotte posée sur le store. */
+    private void drawSign(GuiGraphics g, float partialTick) {
+        float t = Math.min(1f, (age + partialTick) / 9f);
+        int drop = Math.round(-30 * (1 - t) * Math.abs(Mth.cos(t * 7)));
+        int sw = font.width(SIGN) * 2 + 24, sx = x + (w - sw) / 2, sy = y + drop;
+        FairGui.chain(g, sx + 8, sy + SIGN_H - 1, 8 - drop);
+        FairGui.chain(g, sx + sw - 11, sy + SIGN_H - 1, 8 - drop);
+        FairGui.board(g, sx, sy, sw, SIGN_H, true);
+        for (int i = 0; i < sw - 8; i += 8) {
+            boolean lit = (i / 8 + age / 8) % 2 == 0;
+            g.fill(sx + 4 + i, sy + 1, sx + 7 + i, sy + 4, FairGui.INK);
+            g.fill(sx + 4 + i, sy + 1, sx + 6 + i, sy + 3, lit ? 0xFFFFE88A : 0xFFF0A030);
+        }
+        drawTitle(g, sx + 12, sy + 9);
+        FairGui.sprite(g, Sprite.MASCOT, sx - 26, y + SIGN_H + 6 - 28);
+        if (info.running()) {
+            String left = ManhuntHud.clock(info.secondsLeft());
+            FairGui.text(g, font, left, sx + sw + 8, y + SIGN_H - 6, FairGui.YELLOW);
         }
     }
 
-    private void drawCard(GuiGraphics g, SetupOption o, int x, int y, int mouseX, int mouseY) {
-        boolean on = enabled(o);
-        boolean hover = mouseX >= x && mouseX < x + cardW && mouseY >= y && mouseY < y + CARD_H;
-        g.fill(x, y, x + cardW, y + CARD_H, OUTLINE);
-        g.fill(x + 1, y + 1, x + cardW - 1, y + CARD_H - 1, !on ? CARD_OFF : hover ? CARD_HOVER : CARD);
-        g.fill(x + 1, y + 1, x + cardW - 1, y + 2, 0x30FFFFFF);
-        // Réglage modifié depuis l'ouverture : coin doré
-        if (!initial.get(o.key()).equals(o.value())) {
-            g.fill(x + cardW - 5, y + 1, x + cardW - 1, y + 2, McGui.GOLD);
-            g.fill(x + cardW - 2, y + 1, x + cardW - 1, y + 5, McGui.GOLD);
-        }
-        g.renderItem(icon(o.icon()), x + 5, y + 7);
-        int textX = x + 25;
-        int maxText = cardW - (textX - x) - 6;
-        String name = font.plainSubstrByWidth(label(o).getString(), maxText);
-        g.drawString(font, name, textX, y + 5, on ? 0xFFFFFFFF : 0xFF8A9A90, false);
-        Component val = valueText(o);
-        int valColor = o.kind() == SetupOption.BOOL ? (o.value() != 0 ? 0xFF8FFFB0 : 0xFFFF8A8A) : McGui.GOLD;
-        g.drawString(font, val, textX, y + 17, on ? valColor : 0xFF6A7A70, false);
-
-        if (o.kind() == SetupOption.BOOL) {
-            // Interrupteur
-            int sx = x + cardW - 26, sy = y + 16;
-            boolean v = o.value() != 0;
-            g.fill(sx, sy, sx + 20, sy + 10, OUTLINE);
-            g.fill(sx + 1, sy + 1, sx + 19, sy + 9, v ? 0xFF2FAE4E : 0xFF7A2228);
-            int kx = v ? sx + 10 : sx + 1;
-            g.fill(kx, sy + 1, kx + 9, sy + 9, 0xFFE8E8EE);
-            g.fill(kx, sy + 8, kx + 9, sy + 9, 0xFFA8A8B4);
-        } else {
-            boolean canDown = o.value() > o.min(), canUp = o.value() < o.max();
-            stepButton(g, x + cardW - 29, y + 15, "−", canDown, mouseX, mouseY);
-            stepButton(g, x + cardW - 15, y + 15, "+", canUp, mouseX, mouseY);
-        }
-    }
-
-    private void stepButton(GuiGraphics g, int x, int y, String s, boolean active, int mouseX, int mouseY) {
-        boolean hover = active && mouseX >= x && mouseX < x + 12 && mouseY >= y && mouseY < y + 12;
-        g.fill(x, y, x + 12, y + 12, OUTLINE);
-        g.fill(x + 1, y + 1, x + 11, y + 11, !active ? 0xFF3A3A42 : hover ? 0xFF5A5A66 : 0xFF46464F);
-        g.fill(x + 1, y + 1, x + 11, y + 2, 0x40FFFFFF);
-        g.drawString(font, s, x + 6 - font.width(s) / 2, y + 2, active ? 0xFFFFFFFF : 0xFF707078, false);
-    }
-
-    private void drawFooter(GuiGraphics g) {
-        int x = px + 6, y = py + ph - 28;
-        int w = summaryRight - x;
-        if (w < 40) return;
-        g.fill(x, y, x + w, y + 24, OUTLINE);
-        g.fill(x + 1, y + 1, x + w - 1, y + 23, RED_D);
-        // Résumé en trois lignes, en petit
-        List<Component> lines = summary();
+    /** Titre en gros pixels, clair en haut et doré en bas. */
+    private void drawTitle(GuiGraphics g, int tx, int ty) {
+        int tw = font.width(SIGN) * 2;
         g.pose().pushPose();
-        g.pose().translate(x + 4, y + 3, 0);
-        g.pose().scale(0.7f, 0.7f, 1f);
-        int maxW = (int) ((w - 8) / 0.7f);
-        for (int i = 0; i < lines.size(); i++) {
-            var line = font.split(lines.get(i), maxW);
-            if (!line.isEmpty()) g.drawString(font, line.get(0), 0, i * 10, 0xFFFFE0DC, false);
-        }
+        g.pose().translate(tx, ty, 0);
+        g.pose().scale(2, 2, 1);
+        FairGui.text(g, font, SIGN, 0, 0, 0xFFFFC83D);
+        g.flush();
+        g.enableScissor(tx, ty - 2, tx + tw, ty + 7);
+        g.drawString(font, SIGN, 0, 0, 0xFFFFF3C4, false);
+        g.disableScissor();
         g.pose().popPose();
+    }
+
+    private int cardX(int index) {
+        return cardsX + index % cols * (cardW + GAP);
+    }
+
+    private int cardY(int index) {
+        return cardsY + (index / cols - scroll) * (CARD_H + GAP) + index % cols % 2 * 2;
+    }
+
+    private void drawCard(GuiGraphics g, SetupOption o, int index, int mouseX, int mouseY) {
+        int cx = cardX(index), cy = cardY(index), mid = cx + cardW / 2;
+        boolean on = enabled(o);
+        boolean changed = !initial.get(o.key()).equals(o.value());
+        int color = !on ? FairGui.PAPER_OFF : index % 2 == 0 ? FairGui.PAPER : FairGui.PAPER_DARK;
+        // Coin corné doré : réglage modifié depuis l'ouverture.
+        FairGui.paper(g, cx, cy, cardW, CARD_H, color, changed ? 0xFFE4A62A : FairGui.shade(color, .7f));
+        FairGui.pin(g, mid - 2, cy - 1, PINS[index % PINS.length]);
+        FairGui.plain(g, font, font.split(label(o), cardW - 6).get(0), mid, cy + 5, FairGui.PAPER_INK);
+        g.fill(mid - 9, cy + 14, mid + 9, cy + 32, FairGui.shade(color, .84f));
+        g.renderItem(icon(o.icon()), mid - 8, cy + 15);
+        boolean off = !on || o.kind() == SetupOption.BOOL && o.value() == 0;
+        FairGui.plain(g, font, font.split(valueText(o), cardW - 28).get(0), mid, cy + 36, off ? 0xFF8A6A4A : FairGui.PAPER_VALUE);
+        boolean bool = o.kind() == SetupOption.BOOL;
+        drawArrow(g, cx + 4, cy + 34, -1, bool || o.value() > o.min(), mouseX, mouseY);
+        drawArrow(g, cx + cardW - 13, cy + 34, 1, bool || o.value() < o.max(), mouseX, mouseY);
+    }
+
+    private void drawArrow(GuiGraphics g, int ax, int ay, int dir, boolean active, int mouseX, int mouseY) {
+        boolean hover = active && mouseX >= ax - 2 && mouseX < ax + 11 && mouseY >= ay - 1 && mouseY < ay + 12;
+        g.fill(ax, ay, ax + 9, ay + 11, FairGui.INK);
+        int c = !active ? 0xFF8C7350 : hover ? 0xFFD8944E : 0xFFB07A48;
+        g.fill(ax + 1, ay + 1, ax + 8, ay + 10, c);
+        g.fill(ax + 1, ay + 1, ax + 8, ay + 2, FairGui.shade(c, 1.25f));
+        g.fill(ax + 1, ay + 8, ax + 8, ay + 10, FairGui.shade(c, .7f));
+        for (int k = 0; k < 3; k++) {
+            int px = dir < 0 ? ax + 3 + k : ax + 5 - k;
+            g.fill(px, ay + 5 - k, px + 1, ay + 6 + k, active ? FairGui.CREAM : 0xFFC4AE88);
+        }
+    }
+
+    private void drawScrollBar(GuiGraphics g) {
+        if (maxScroll() == 0) return;
+        int track = visibleRows * (CARD_H + GAP) - GAP, bx = x + w - 23;
+        int knob = track * visibleRows / rows();
+        int ky = cardsY + (track - knob) * scroll / maxScroll();
+        g.fill(bx, cardsY, bx + 3, cardsY + track, 0xFF3A2516);
+        g.fill(bx, ky, bx + 3, ky + knob, FairGui.PAPER);
+    }
+
+    /** Têtes des joueurs sur le comptoir, avec le nom quand il y a la place. Renvoie le nom sous la souris. */
+    private String drawPlayers(GuiGraphics g, int mouseX, int mouseY) {
+        String hovered = null;
+        int px = x + 9, py = counterY() + 9;
+        for (String name : info.players()) {
+            if (px + 18 > buttonsLeft - 4) break;
+            FairGui.face(g, name, px, py, 2);
+            if (mouseX >= px && mouseX < px + 18 && mouseY >= py && mouseY < py + 18) hovered = name;
+            px += 22;
+            int nameW = font.width(name);
+            if (info.players().size() <= 2 && px + nameW + 6 < buttonsLeft - 4 - (info.players().size() - 1) * 22) {
+                FairGui.text(g, font, name, px, py + 5, FairGui.CREAM);
+                px += nameW + 8;
+            }
+        }
+        return hovered;
     }
 
     // ---------------------------------------------------------------- souris
 
-    private SetupOption cardAt(double mouseX, double mouseY) {
-        List<SetupOption> list = visible();
-        for (int i = 0; i < list.size(); i++) {
-            int row = i / cols - scroll, col = i % cols;
-            if (row < 0 || row >= visibleRows()) continue;
-            int cx = gx + 4 + col * (cardW + GAP), cy = gy + 15 + row * (CARD_H + GAP);
-            if (mouseX >= cx && mouseX < cx + cardW && mouseY >= cy && mouseY < cy + CARD_H) return list.get(i);
+    private int indexAt(double mouseX, double mouseY) {
+        int count = visible().size();
+        for (int i = 0; i < count; i++) {
+            int row = i / cols - scroll;
+            if (row < 0 || row >= visibleRows) continue;
+            int cx = cardX(i), cy = cardY(i);
+            if (mouseX >= cx && mouseX < cx + cardW && mouseY >= cy && mouseY < cy + CARD_H) return i;
         }
-        return null;
+        return -1;
     }
 
-    private int cardX(SetupOption o) {
-        int i = visible().indexOf(o);
-        return gx + 4 + (i % cols) * (cardW + GAP);
+    private SetupOption cardAt(double mouseX, double mouseY) {
+        int i = indexAt(mouseX, mouseY);
+        return i < 0 ? null : visible().get(i);
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        double my = mouseY - (1 - intro(0)) * 16;
-        SetupOption o = cardAt(mouseX, my);
-        if (o != null && button == 0) {
-            int next = o.value();
-            if (o.kind() == SetupOption.BOOL) {
-                next = o.value() != 0 ? 0 : 1;
-            } else {
-                int step = hasShiftDown() ? o.step() * 5 : o.step();
-                int cx = cardX(o);
-                if (mouseX >= cx + cardW - 29 && mouseX < cx + cardW - 17) next = o.value() - step;
-                else if (mouseX >= cx + cardW - 15 && mouseX < cx + cardW - 3) next = o.value() + step;
-                else return true;
-                // Les pas « ronds » (5 en 5…) retombent sur un multiple du pas.
-                if (step > 1 && o.min() % step == 0) next = Math.round(next / (float) step) * step;
-            }
-            set(o, next);
+        int i = indexAt(mouseX, mouseY);
+        if (i < 0 || button != 0) return super.mouseClicked(mouseX, mouseY, button);
+        SetupOption o = visible().get(i);
+        if (o.kind() == SetupOption.BOOL) {
+            set(o, o.value() != 0 ? 0 : 1);
             return true;
         }
-        return super.mouseClicked(mouseX, my, button);
+        int dir = mouseY < cardY(i) + 30 ? 0 : mouseX < cardX(i) + 18 ? -1 : mouseX >= cardX(i) + cardW - 18 ? 1 : 0;
+        if (dir == 0) return true;
+        int step = hasShiftDown() ? o.step() * 5 : o.step();
+        int next = o.value() + dir * step;
+        // Les pas « ronds » (5 en 5…) retombent sur un multiple du pas.
+        if (step > 1 && o.min() % step == 0) next = Math.round(next / (float) step) * step;
+        set(o, next);
+        return true;
     }
 
     private void set(SetupOption o, int v) {
@@ -480,11 +358,9 @@ public class SetupScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (mouseX >= gx && mouseX < gx + gw && mouseY >= gy && mouseY < gy + gh + 16) {
-            scroll = Mth.clamp(scroll - (int) Math.signum(scrollY), 0, maxScroll());
-            return true;
-        }
-        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        if (maxScroll() == 0) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        scroll = Mth.clamp(scroll - (int) Math.signum(scrollY), 0, maxScroll());
+        return true;
     }
 
     @Override

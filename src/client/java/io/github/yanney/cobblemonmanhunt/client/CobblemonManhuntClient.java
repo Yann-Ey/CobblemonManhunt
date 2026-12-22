@@ -3,7 +3,9 @@ package io.github.yanney.cobblemonmanhunt.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.yanney.cobblemonmanhunt.network.ActionPayload;
 import io.github.yanney.cobblemonmanhunt.network.HudPayload;
+import io.github.yanney.cobblemonmanhunt.network.NoticePayload;
 import io.github.yanney.cobblemonmanhunt.network.OpenSetupPayload;
+import io.github.yanney.cobblemonmanhunt.network.ScenePayload;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -30,6 +32,10 @@ public class CobblemonManhuntClient implements ClientModInitializer {
                 context.client().execute(() -> context.client().setScreen(new SetupScreen(payload))));
         ClientPlayNetworking.registerGlobalReceiver(HudPayload.TYPE, (payload, context) ->
                 context.client().execute(() -> ClientGameState.onHud(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(ScenePayload.TYPE, (payload, context) ->
+                context.client().execute(() -> Scenes.play(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(NoticePayload.TYPE, (payload, context) ->
+                context.client().execute(() -> Notices.add(payload)));
         for (KeyMapping k : new KeyMapping[]{CHALLENGE, DECOY, COUNTER, HUD}) KeyBindingHelper.registerKeyBinding(k);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             send(CHALLENGE, ActionPayload.CHALLENGE);
@@ -37,8 +43,11 @@ public class CobblemonManhuntClient implements ClientModInitializer {
             send(COUNTER, ActionPayload.COUNTER_HUNT);
             while (HUD.consumeClick()) ClientGameState.toggleHud();
             Heartbeat.tick(client);
+            ManhuntHud.tick();
         });
         HudRenderCallback.EVENT.register(ManhuntHud::render);
+        HudRenderCallback.EVENT.register(Scenes::render);
+        WorldRenderEvents.LAST.register(ManhuntHud::captureCamera);
         WorldRenderEvents.AFTER_ENTITIES.register(LegendBeam::render);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientGameState.disconnect());
     }

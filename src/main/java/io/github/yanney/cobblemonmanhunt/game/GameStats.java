@@ -1,6 +1,7 @@
 package io.github.yanney.cobblemonmanhunt.game;
 
 import io.github.yanney.cobblemonmanhunt.config.ManhuntConfig;
+import io.github.yanney.cobblemonmanhunt.network.ScenePayload;
 import net.minecraft.ChatFormatting;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -28,6 +29,11 @@ public final class GameStats {
         Stats s = STATS.computeIfAbsent(p.getUUID(), id -> new Stats());
         s.name = p.getGameProfile().getName();
         return s;
+    }
+
+    static ScenePayload.Side side(ServerPlayer p) {
+        Stats s = of(p);
+        return new ScenePayload.Side(s.name, Parties.list(p).size(), s.legends, s.stolen, s.duelsWon);
     }
 
     static void legend(ServerPlayer p) {

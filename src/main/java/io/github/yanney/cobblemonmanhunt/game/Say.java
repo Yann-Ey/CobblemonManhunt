@@ -18,6 +18,7 @@ public final class Say {
         return Component.translatable(key.replaceFirst("\\.", ".cobblemonmanhunt."), args);
     }
 
+    /** Titre de Minecraft : pour le compte à rebours et les clients sans le mod ; ailleurs, voir {@link Show}. */
     public static void title(ServerPlayer p, Component title, Component subtitle) {
         title(p, title, subtitle, 10, 50, 15);
     }
@@ -26,10 +27,6 @@ public final class Say {
         p.connection.send(new ClientboundSetTitlesAnimationPacket(in, stay, out));
         p.connection.send(new ClientboundSetSubtitleTextPacket(subtitle));
         p.connection.send(new ClientboundSetTitleTextPacket(title));
-    }
-
-    public static void titleAll(MinecraftServer server, Component title, Component subtitle) {
-        for (ServerPlayer p : server.getPlayerList().getPlayers()) title(p, title, subtitle);
     }
 
     public static void chat(MinecraftServer server, Component message) {

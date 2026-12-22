@@ -148,6 +148,7 @@ public class FullGameTest implements FabricGameTest {
         helper.assertFalse(Twists.useDecoy(hunter), "un chasseur n'a pas de leurre");
         helper.assertTrue(Twists.useDecoy(prey), "le chassé pose un leurre");
         prey.teleportTo(before.x + 40, before.y, before.z);
+        helper.assertTrue(Legends.force(prey), "un légendaire doit apparaître");
         helper.onEachTick(() -> tick(prey, hunter));
         helper.runAfterDelay(140, () -> {
             Vec3 seen = Tracker.last(hunter);
@@ -155,6 +156,10 @@ public class FullGameTest implements FabricGameTest {
             helper.assertTrue(seen.distanceTo(before) < 20, "le traqueur doit suivre le leurre : " + seen);
             HudPayload hud = GameManager.hud(server, hunter);
             helper.assertTrue(hud.decoys() == 0 && !hud.counterReady() && hud.heartbeat() == 0, "infos du chassé envoyées au chasseur");
+            helper.assertTrue(hud.prey().equals("Chasse"), "le chasseur doit voir la tête du chassé");
+            helper.assertTrue(hud.boss().isEmpty(), "le légendaire est montré au chasseur avant la fin de l'avance");
+            HudPayload.Boss boss = GameManager.hud(server, prey).boss().orElse(null);
+            helper.assertTrue(boss != null && boss.health() == 1000, "barre du légendaire absente ou fausse : " + boss);
             helper.assertTrue(GameManager.hud(server, prey).heartbeat() > 0, "le chassé doit entendre le chasseur");
             GameManager.stop(server);
             leave(server, prey, hunter);
@@ -214,6 +219,9 @@ public class FullGameTest implements FabricGameTest {
 
     private static ServerPlayer join(GameTestHelper helper, String name, int index) {
         MinecraftServer server = helper.getLevel().getServer();
+        // Le serveur de test ne simule que le chunk du joueur : un Pokémon envoyé juste à côté y resterait figé, et le combat avec lui.
+        server.getPlayerList().setViewDistance(5);
+        server.getPlayerList().setSimulationDistance(5);
         GameProfile profile = new GameProfile(UUID.randomUUID(), name);
         ServerPlayer player = new ServerPlayer(server, helper.getLevel(), profile, ClientInformation.createDefault());
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
