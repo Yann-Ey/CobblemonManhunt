@@ -19,3 +19,6 @@ Choix par défaut de Claude (réversibles dans le menu ou la config, à valider 
 - L'entrée d'un légendaire est montrée à chaque joueur au moment où il a le droit de le voir (le chassé d'abord).
 - L'écran de duel d'une traque n'est montré qu'aux deux joueurs et aux spectateurs ; les autres chasseurs ont une notification.
 - Une touche s'affiche 10 s quand elle devient utile, puis avec Tab.
+- La touche de combat de Cobblemon (R) est libérée toute seule au lancement : les raccourcis d'autres mods (Iris, JEI…) restés par défaut dessus sont retirés.
+- Partie gardée dans `<monde>/cobblemonmanhunt/partie.json` (toutes les 10 s). Au retour, elle attend en pause que tout le monde soit là ; `/manhunt resume` repart sans attendre. `/manhunt stop` l'efface.
+- Le stade est lu en arrière-plan avec `ArenaFile`, sans tout garder en objets : `NbtIo.readCompressed` faisait planter le jeu à 2,5 Go de mémoire.

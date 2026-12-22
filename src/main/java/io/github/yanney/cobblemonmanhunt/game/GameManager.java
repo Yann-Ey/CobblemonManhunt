@@ -3,6 +3,8 @@ package io.github.yanney.cobblemonmanhunt.game;
 import com.cobblemon.mod.common.Cobblemon;
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies;
 import com.cobblemon.mod.common.pokemon.Species;
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 import io.github.yanney.cobblemonmanhunt.CobblemonManhunt;
 import io.github.yanney.cobblemonmanhunt.config.ManhuntConfig;
 import io.github.yanney.cobblemonmanhunt.network.HudPayload;
@@ -44,6 +46,9 @@ public final class GameManager {
     private static final int STARTER_DELAY_SECONDS = 6;
     /** Le collage progressif du stade commence au plus tard 60 s avant la fin. */
     private static final int ARENA_LEAD_SECONDS = 60;
+    /** Un plantage fait perdre au plus 10 s de partie. */
+    private static final int SAVE_EVERY_TICKS = 200;
+    private static final Gson GSON = new Gson();
 
     private static MinecraftServer server;
     private static Phase phase = Phase.NONE;
@@ -58,6 +63,8 @@ public final class GameManager {
     private static final Map<UUID, Vec3> OVERWORLD = new HashMap<>();
     private static double[] oldBorder;
     private static Boolean lastPreyWon;
+    /** Partie coupée au stade ou juste avant, puis reprise : on y retourne tout de suite. */
+    private static boolean ending;
 
     private GameManager() {}
 
@@ -137,6 +144,8 @@ public final class GameManager {
         }
         CobblemonManhunt.LOGGER.info("Partie lancée : {} min, graine {}, chassé {}", totalSeconds / 60, seed, prey.getScoreboardName());
         warnIfArenaMissing(srv);
+        SavedGame.remember(srv);
+        save(srv);
         return true;
     }
 
@@ -211,6 +220,11 @@ public final class GameManager {
     public static void tick(MinecraftServer srv) {
         if (phase == Phase.NONE) return;
         server = srv;
+        if (SavedGame.paused()) {
+            if (SavedGame.everyoneBack(srv)) resume(srv);
+            return;
+        }
+        if (hunting() && srv.getTickCount() % SAVE_EVERY_TICKS == 0) save(srv);
         if (phase == Phase.STADIUM) {
             ArenaBattles.tick(srv);
         } else {
@@ -234,6 +248,10 @@ public final class GameManager {
         if (prey == null) return;
         ChaseBattles.second(srv);
         if (phase != Phase.HUNT) return;
+        if (ending) {
+            ending = false;
+            beginCountdown(srv, Parties.legends(prey).size() >= ManhuntConfig.get().legends.goal);
+        }
         if (countdown >= 0) {
             tickCountdown(srv);
             return;
@@ -258,19 +276,19 @@ public final class GameManager {
         }
         int mid = totalSeconds * (100 - ManhuntConfig.get().twists.midPercent) / 100;
         if (!Twists.midDone() && truceLeft == 0 && secondsLeft <= mid) Twists.mid(srv);
-        if (!arenaPrepared && secondsLeft <= ARENA_LEAD_SECONDS) arenaPrepared = ArenaStructure.start(srv);
+        if (!arenaPrepared && secondsLeft <= ARENA_LEAD_SECONDS) arenaPrepared = ArenaStructure.startWhenLoaded(srv);
         boolean complete = Parties.legends(prey).size() >= ManhuntConfig.get().legends.goal;
         if ((complete || secondsLeft <= 0) && !ChaseBattles.active()) beginCountdown(srv, complete);
     }
 
     private static void beginCountdown(MinecraftServer srv, boolean complete) {
         countdown = Math.max(1, ManhuntConfig.get().game.arenaCountdownSeconds);
-        if (!arenaPrepared) arenaPrepared = ArenaStructure.start(srv);
         Show.notice(srv, NoticePayload.STAR, Say.t(complete ? "notice.complete" : "notice.time_up").copy().withStyle(ChatFormatting.GOLD),
                 Say.t(complete ? "arena.complete" : "arena.time_up").copy().withStyle(ChatFormatting.GOLD));
     }
 
     private static void tickCountdown(MinecraftServer srv) {
+        if (!arenaPrepared) arenaPrepared = ArenaStructure.startWhenLoaded(srv);
         if (countdown-- == 0) {
             enterStadium(srv);
             return;
@@ -300,10 +318,12 @@ public final class GameManager {
         boolean complete = Parties.legends(prey).size() >= ManhuntConfig.get().legends.goal;
         phase = Phase.STADIUM;
         countdown = -1;
+        save(srv);
         cleanHunt(srv);
         restoreBorder(srv);
 
         if (arenaPrepared) ArenaStructure.finishNow();
+        else ArenaStructure.prepare(srv);
         ServerLevel level = prey.serverLevel();
         Vec3 center = prey.position();
         if (ArenaStructure.preparedLevel() != null) {
@@ -390,12 +410,91 @@ public final class GameManager {
         Twists.endHunt();
     }
 
-    /** Arrête tout sans annonce. */
+    /** Arrête tout sans annonce ; la partie ne reviendra pas au prochain lancement du monde. */
     public static void stop(MinecraftServer srv) {
+        reset(srv);
+        SavedGame.delete(srv);
+    }
+
+    /** Le monde se ferme : la partie en cours est gardée pour le prochain lancement. */
+    public static void shutdown(MinecraftServer srv) {
+        // Au stade, la sauvegarde faite en y entrant reste la bonne.
+        if (hunting() && !SavedGame.paused()) save(srv);
+        reset(srv);
+    }
+
+    private static void save(MinecraftServer srv) {
+        // Décompte commencé : à la reprise, il repart aussitôt.
+        boolean ending = countdown >= 0 || phase == Phase.STADIUM;
+        WorldBorder border = srv.overworld().getWorldBorder();
+        JsonObject state = new JsonObject();
+        state.addProperty("totalSeconds", totalSeconds);
+        state.addProperty("secondsLeft", ending ? 0 : secondsLeft);
+        state.addProperty("truceLeft", ending ? 0 : truceLeft);
+        state.addProperty("ending", ending);
+        if (oldBorder != null) {
+            state.add("oldBorder", GSON.toJsonTree(oldBorder));
+            state.add("border", GSON.toJsonTree(new double[]{border.getCenterX(), border.getCenterZ(), border.getSize()}));
+        }
+        JsonObject starts = new JsonObject();
+        START.forEach((id, at) -> starts.add(id.toString(), GSON.toJsonTree(new double[]{at.x, at.y, at.z})));
+        state.add("start", starts);
+        state.add("roles", Roles.save());
+        state.add("legends", Legends.save());
+        state.add("twists", Twists.save());
+        state.add("stats", GameStats.save());
+        SavedGame.write(srv, state);
+    }
+
+    /** Au lancement du monde : retrouve la partie coupée, en pause jusqu'au retour des joueurs. */
+    public static void restore(MinecraftServer srv) {
+        reset(srv);
+        JsonObject state = SavedGame.read(srv);
+        if (state == null) return;
+        server = srv;
+        random = new Random();
+        totalSeconds = state.get("totalSeconds").getAsInt();
+        secondsLeft = state.get("secondsLeft").getAsInt();
+        truceLeft = state.get("truceLeft").getAsInt();
+        ending = state.get("ending").getAsBoolean();
+        lastPreyWon = null;
+        START.clear();
+        OVERWORLD.clear();
+        state.getAsJsonObject("start").entrySet().forEach(e -> {
+            double[] at = GSON.fromJson(e.getValue(), double[].class);
+            START.put(UUID.fromString(e.getKey()), new Vec3(at[0], at[1], at[2]));
+        });
+        if (state.has("oldBorder")) {
+            // La bordure de la traque a pu être enlevée à la fermeture du monde.
+            double[] hunt = GSON.fromJson(state.get("border"), double[].class);
+            oldBorder = GSON.fromJson(state.get("oldBorder"), double[].class);
+            WorldBorder border = srv.overworld().getWorldBorder();
+            border.setCenter(hunt[0], hunt[1]);
+            border.setSize(hunt[2]);
+        }
+        Roles.load(state.getAsJsonObject("roles"));
+        Legends.load(state.getAsJsonObject("legends"));
+        Twists.load(state.getAsJsonObject("twists"));
+        GameStats.load(state.get("stats"));
+        phase = Phase.HUNT;
+        CobblemonManhunt.LOGGER.info("Partie en cours retrouvée : {} s restantes, en attente des joueurs", secondsLeft);
+    }
+
+    /** Repart sans attendre les absents ; false si aucune partie n'est en pause. */
+    public static boolean resume(MinecraftServer srv) {
+        if (!running() || !SavedGame.unpause(srv)) return false;
+        Roles.applyTeams(srv);
+        return true;
+    }
+
+    private static void reset(MinecraftServer srv) {
         boolean was = running();
+        SavedGame.clear();
+        ending = false;
         phase = Phase.NONE;
         countdown = -1;
         arenaPrepared = false;
+        ArenaStructure.cancelLoading();
         cleanHunt(srv);
         ArenaBattles.reset();
         restoreBorder(srv);
