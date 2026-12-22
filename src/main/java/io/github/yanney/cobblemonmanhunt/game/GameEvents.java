@@ -1,0 +1,60 @@
+package io.github.yanney.cobblemonmanhunt.game;
+
+import com.cobblemon.mod.common.api.Priority;
+import com.cobblemon.mod.common.api.events.CobblemonEvents;
+import com.cobblemon.mod.common.api.events.battles.BattleFaintedEvent;
+import com.cobblemon.mod.common.api.events.battles.BattleStartedEvent;
+import com.cobblemon.mod.common.api.events.battles.BattleVictoryEvent;
+import com.cobblemon.mod.common.api.events.pokeball.PokemonCatchRateEvent;
+import com.cobblemon.mod.common.api.events.pokemon.ExperienceGainedEvent;
+import com.cobblemon.mod.common.api.events.pokemon.PokemonCapturedEvent;
+import io.github.yanney.cobblemonmanhunt.config.ManhuntConfig;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.minecraft.ChatFormatting;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
+
+import java.util.function.Consumer;
+
+/** Branche les règles du mod sur les événements de Cobblemon et de Fabric. */
+public final class GameEvents {
+    private GameEvents() {}
+
+    public static void register() {
+        CobblemonEvents.BATTLE_STARTED_PRE.subscribe(Priority.HIGH, (Consumer<BattleStartedEvent.Pre>) ChaseBattles::onBattleStart);
+        CobblemonEvents.BATTLE_VICTORY.subscribe(Priority.NORMAL, (Consumer<BattleVictoryEvent>) event -> {
+            if (!GameManager.running()) return;
+            ChaseBattles.onVictory(event);
+            ArenaBattles.onVictory(event);
+        });
+        CobblemonEvents.BATTLE_FAINTED.subscribe(Priority.NORMAL, (Consumer<BattleFaintedEvent>) Legends::onFainted);
+        CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL, (Consumer<PokemonCapturedEvent>) Legends::onCaptured);
+        CobblemonEvents.POKEMON_CATCH_RATE.subscribe(Priority.NORMAL, (Consumer<PokemonCatchRateEvent>) event -> {
+            Legends.onCatchRate(event);
+            Twists.onCatchRate(event);
+        });
+        CobblemonEvents.EXPERIENCE_GAINED_EVENT_PRE.subscribe(Priority.NORMAL,
+                (Consumer<ExperienceGainedEvent.Pre>) GameEvents::onExperience);
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((victim, source, amount) ->
+                !(GameManager.running() && !ManhuntConfig.get().game.playerDamage && victim instanceof ServerPlayer
+                        && source.getEntity() instanceof ServerPlayer && source.getEntity() != victim));
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, from, to) -> {
+            if (GameManager.hunting() && to.dimension() != Level.OVERWORLD) blockPortal(player);
+        });
+    }
+
+    private static void onExperience(ExperienceGainedEvent.Pre event) {
+        if (!GameManager.hunting() || !event.getSource().isBattle()) return;
+        event.setExperience((int) Math.round(event.getExperience() * ManhuntConfig.get().game.battleXpMultiplier));
+    }
+
+    /** Pas de fuite dans le Nether ni dans l'End : la traque se passe dans le monde normal. */
+    private static void blockPortal(ServerPlayer player) {
+        player.getServer().execute(() -> {
+            GameManager.backToOverworld(player);
+            player.setPortalCooldown();
+            player.sendSystemMessage(Say.t("game.portal").copy().withStyle(ChatFormatting.RED));
+        });
+    }
+}

@@ -1,0 +1,15 @@
+.gradle/
+build/
+out/
+run/
+*.iml
+.idea/
+.vscode/
+bin/
+# Maps téléchargées (non redistribuables : restent sur le PC de Yann)
+maps/
+*.rar
+server-smoke.log
+.gemini-tmp/
+.locks/
+logs/

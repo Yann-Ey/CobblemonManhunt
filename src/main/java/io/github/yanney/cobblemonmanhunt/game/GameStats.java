@@ -1,0 +1,57 @@
+package io.github.yanney.cobblemonmanhunt.game;
+
+import io.github.yanney.cobblemonmanhunt.config.ManhuntConfig;
+import net.minecraft.ChatFormatting;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/** Compteurs de la partie, annoncés à la fin. */
+public final class GameStats {
+    private static final class Stats {
+        String name;
+        int legends, duelsWon, stolen, challenges;
+    }
+
+    private static final Map<UUID, Stats> STATS = new LinkedHashMap<>();
+
+    private GameStats() {}
+
+    public static void reset() {
+        STATS.clear();
+    }
+
+    private static Stats of(ServerPlayer p) {
+        Stats s = STATS.computeIfAbsent(p.getUUID(), id -> new Stats());
+        s.name = p.getGameProfile().getName();
+        return s;
+    }
+
+    static void legend(ServerPlayer p) {
+        of(p).legends++;
+    }
+
+    static void duelWon(ServerPlayer p) {
+        of(p).duelsWon++;
+    }
+
+    static void stolen(ServerPlayer p) {
+        of(p).stolen++;
+    }
+
+    static void challenge(ServerPlayer p) {
+        of(p).challenges++;
+    }
+
+    public static void announce(MinecraftServer server) {
+        if (!ManhuntConfig.get().game.endOfGameStats || STATS.isEmpty()) return;
+        Say.chat(server, Say.t("stats.title").copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
+        for (Stats s : STATS.values()) {
+            Say.chat(server, Say.t("stats.line", s.name, s.legends, s.challenges, s.duelsWon, s.stolen)
+                    .copy().withStyle(ChatFormatting.YELLOW));
+        }
+    }
+}
