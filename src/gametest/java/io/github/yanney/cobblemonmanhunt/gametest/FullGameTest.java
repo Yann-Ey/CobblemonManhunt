@@ -11,6 +11,7 @@ import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.mojang.authlib.GameProfile;
 import io.github.yanney.cobblemonmanhunt.config.ManhuntConfig;
+import io.github.yanney.cobblemonmanhunt.game.ArenaBattles;
 import io.github.yanney.cobblemonmanhunt.game.ChaseBattles;
 import io.github.yanney.cobblemonmanhunt.game.GameManager;
 import io.github.yanney.cobblemonmanhunt.game.Legends;
@@ -34,8 +35,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /** Des parties entières avec des joueurs simulés, qui jouent leurs combats au hasard jusqu'au bout. */
 public class FullGameTest implements FabricGameTest {
@@ -129,31 +132,51 @@ public class FullGameTest implements FabricGameTest {
     /** Le chassé gagne un duel, vole un Pokémon, réunit ses légendaires, puis bat la Team Rocket au stade. */
     @GameTest(template = EMPTY_STRUCTURE, batch = "victoire", timeoutTicks = MAX_TICKS)
     public void preyEscapesAndWinsAtTheStadium(GameTestHelper helper) {
+        preyBeats(helper, 3);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "victoire2", timeoutTicks = MAX_TICKS)
+    public void preyBeatsTwoHunters(GameTestHelper helper) {
+        preyBeats(helper, 2);
+    }
+
+    /** Quatre chasseurs pour trois pouvoirs : le dernier en reçoit un en double. */
+    @GameTest(template = EMPTY_STRUCTURE, batch = "victoire4", timeoutTicks = MAX_TICKS)
+    public void preyBeatsFourHunters(GameTestHelper helper) {
+        preyBeats(helper, 4);
+    }
+
+    private static void preyBeats(GameTestHelper helper, int count) {
         setup(helper, 1);
         ManhuntConfig cfg = ManhuntConfig.get();
         cfg.hunt.stealChoiceSeconds = 5;
         cfg.twists.traitorChance = 100;
         MinecraftServer server = helper.getLevel().getServer();
         ServerPlayer prey = join(helper, "Chasse", 0);
-        ServerPlayer h1 = join(helper, "Rocket1", 1);
-        ServerPlayer h2 = join(helper, "Rocket2", 2);
-        ServerPlayer h3 = join(helper, "Rocket3", 3);
-        List<ServerPlayer> hunters = List.of(h1, h2, h3);
+        List<ServerPlayer> hunters = new ArrayList<>();
+        for (int i = 1; i <= count; i++) hunters.add(join(helper, "Rocket" + i, i));
+        ServerPlayer h1 = hunters.get(0), h2 = hunters.get(1);
+        ServerPlayer[] all = Stream.concat(Stream.of(prey), hunters.stream()).toArray(ServerPlayer[]::new);
         give(prey, "mewtwo", 100);
         for (ServerPlayer h : hunters) {
             give(h, "magikarp", 5);
             give(h, "caterpie", 6);
         }
         Roles.choosePrey(prey.getUUID());
-        for (int i = 0; i < 3; i++) Roles.choosePower(hunters.get(i).getUUID(), Roles.Power.values()[i]);
+        for (int i = 0; i < Math.min(3, count); i++) Roles.choosePower(hunters.get(i).getUUID(), Roles.Power.values()[i]);
         helper.assertTrue(GameManager.start(server, 60), "la partie doit démarrer");
-        helper.assertTrue(Parties.list(h3).size() == 3, "le Costaud reçoit un Pokémon de plus");
+        for (ServerPlayer h : hunters) {
+            int size = Roles.power(h) == Roles.Power.COSTAUD ? 3 : 2;
+            helper.assertTrue(Parties.list(h).size() == size, "seul un Costaud reçoit un Pokémon de plus");
+        }
         Twists.mid(server);
         helper.assertTrue(Twists.traitor(server) != null, "il doit y avoir un traître");
         helper.assertTrue(ChaseBattles.challenge(h1), "défi du premier chasseur");
         boolean[] caught = new boolean[2];
+        int[] duels = new int[1];
         helper.onEachTick(() -> {
-            tick(prey, h1, h2, h3);
+            tick(all);
+            duels[0] = Math.max(duels[0], ArenaBattles.remaining());
             if (caught[0] || ChaseBattles.active() || Parties.list(h1).size() != 1 || !GameManager.hunting()) return;
             helper.assertTrue(Parties.list(prey).size() == 2, "le chassé a volé un Pokémon");
             if (!caught[1]) {
@@ -178,7 +201,8 @@ public class FullGameTest implements FabricGameTest {
             helper.assertTrue(Boolean.TRUE.equals(GameManager.lastPreyWon()), "le chassé doit gagner");
             helper.assertTrue(Parties.list(prey).get(0).getLevel() == cfg.game.arenaLevel, "niveau du stade");
             helper.assertFalse(GameManager.running(), "la partie doit être finie");
-            leave(server, prey, h1, h2, h3);
+            helper.assertTrue(duels[0] == count - 1, "tous les chasseurs sauf le traître au stade : " + duels[0]);
+            leave(server, all);
         });
     }
 
