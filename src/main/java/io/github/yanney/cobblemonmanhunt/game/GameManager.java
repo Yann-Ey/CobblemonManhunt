@@ -276,8 +276,12 @@ public final class GameManager {
         }
         int mid = totalSeconds * (100 - ManhuntConfig.get().twists.midPercent) / 100;
         if (!Twists.midDone() && truceLeft == 0 && secondsLeft <= mid) Twists.mid(srv);
-        if (!arenaPrepared && secondsLeft <= ARENA_LEAD_SECONDS) arenaPrepared = ArenaStructure.startWhenLoaded(srv);
-        boolean complete = Parties.legends(prey).size() >= ManhuntConfig.get().legends.goal;
+        int caught = Parties.legends(prey).size(), goal = ManhuntConfig.get().legends.goal;
+        boolean complete = caught >= goal;
+        // Le stade se colle petit à petit : il doit être prêt avant le dernier légendaire, sinon le jeu se fige en y entrant.
+        if (!arenaPrepared && (secondsLeft <= ARENA_LEAD_SECONDS || caught >= goal - 1)) {
+            arenaPrepared = ArenaStructure.startWhenLoaded(srv);
+        }
         if ((complete || secondsLeft <= 0) && !ChaseBattles.active()) beginCountdown(srv, complete);
     }
 
