@@ -302,6 +302,10 @@ public class FullGameTest implements FabricGameTest {
     }
 
     private static void setup(GameTestHelper helper, int goal) {
+        // Un test raté laisse sa partie et ses joueurs : sans ce ménage, tous les suivants échouent avec lui.
+        MinecraftServer server = helper.getLevel().getServer();
+        if (GameManager.running()) GameManager.stop(server);
+        leave(server, server.getPlayerList().getPlayers().toArray(ServerPlayer[]::new));
         ArenaStructure.reset();
         try {
             Files.deleteIfExists(ArenaStructure.file());
