@@ -45,7 +45,7 @@ public final class GameManager {
     /** Le choix du starter s'ouvre une fois l'enseigne « tu es chassé » lue, sinon il le cache. */
     private static final int STARTER_DELAY_SECONDS = 6;
     /** Le collage progressif du stade commence au plus tard 60 s avant la fin. */
-    private static final int ARENA_LEAD_SECONDS = 60;
+    private static final int ARENA_LEAD_SECONDS = 90;
     /** Un plantage fait perdre au plus 10 s de partie. */
     private static final int SAVE_EVERY_TICKS = 200;
     private static final Gson GSON = new Gson();
@@ -92,6 +92,11 @@ public final class GameManager {
 
     public static int secondsLeft() {
         return Math.max(0, secondsLeft);
+    }
+
+    /** Temps restant avant l'entrée au stade : le chrono, ou le décompte s'il a commencé. */
+    static int secondsToStadium() {
+        return countdown >= 0 ? countdown : secondsLeft();
     }
 
     public static int truceLeft() {
