@@ -34,9 +34,15 @@ public class CobblemonManhuntClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(HudPayload.TYPE, (payload, context) ->
                 context.client().execute(() -> ClientGameState.onHud(payload)));
         ClientPlayNetworking.registerGlobalReceiver(ScenePayload.TYPE, (payload, context) ->
-                context.client().execute(() -> Scenes.play(payload)));
+                context.client().execute(() -> {
+                    Scenes.play(payload);
+                    BrollMarks.scene(payload);
+                }));
         ClientPlayNetworking.registerGlobalReceiver(NoticePayload.TYPE, (payload, context) ->
-                context.client().execute(() -> Notices.add(payload)));
+                context.client().execute(() -> {
+                    Notices.add(payload);
+                    BrollMarks.notice(payload);
+                }));
         for (KeyMapping k : new KeyMapping[]{CHALLENGE, DECOY, COUNTER, HUD}) KeyBindingHelper.registerKeyBinding(k);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             send(CHALLENGE, ActionPayload.CHALLENGE);

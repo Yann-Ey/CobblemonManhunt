@@ -22,3 +22,4 @@ Choix par défaut de Claude (réversibles dans le menu ou la config, à valider 
 - La touche de combat de Cobblemon (R) est libérée toute seule au lancement : les raccourcis d'autres mods (Iris, JEI…) restés par défaut dessus sont retirés.
 - Partie gardée dans `<monde>/cobblemonmanhunt/partie.json` (toutes les 10 s). Au retour, elle attend en pause que tout le monde soit là ; `/manhunt resume` repart sans attendre. `/manhunt stop` l'efface.
 - Le stade est lu en arrière-plan avec `ArenaFile`, sans tout garder en objets : `NbtIo.readCompressed` faisait planter le jeu à 2,5 Go de mémoire.
+- Les grands moments de la partie sont annoncés au mod B-roll s'il est installé (`BrollMarks`, côté client), pour les repères et les plans extérieurs ; ni paquet réseau ni dépendance en plus.

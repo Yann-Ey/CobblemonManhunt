@@ -191,5 +191,6 @@
   "notice.cobblemonmanhunt.fainted": "met %s K.O. : perdu pour tous",
   "notice.cobblemonmanhunt.complete": "Tous réunis : au stade !",
   "notice.cobblemonmanhunt.time_up": "Temps écoulé : au stade !",
-  "notice.cobblemonmanhunt.traitor": "était le traître !"
+  "notice.cobblemonmanhunt.traitor": "était le traître !",
+  "broll.cobblemonmanhunt.appears": "%s appears"
 }
