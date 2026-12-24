@@ -14,3 +14,7 @@ Requis : Cobblemon 1.8.4, Fabric API, Fabric Language Kotlin (chez tous les joue
 Le stade (`arena.nbt`, non redistribuable) se met dans `config/cobblemonmanhunt/arenas/` ; celui du mod gambling est trouvé tout seul. Sans stade, le final se joue sur place.
 
 Docs : `docs/conception.md`, `docs/decisions.md`, `docs/tests.md`, `AGENTS.md`.
+
+## Logo
+
+Le chasseur derrière sa proie, sous une lune de sang, photographié dans le jeu avec le Studio photo de [BrollStudio](https://github.com/Yann-Ey/BrollStudio). Le chasseur, la Master Ball et la lune ont été faits pour ce mod.
