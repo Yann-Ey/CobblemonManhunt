@@ -218,7 +218,7 @@ public class FullGameTest implements FabricGameTest {
     }
 
     /** Le stade se prépare dès l'avant-dernier légendaire, en pleine traque, pour être prêt au moment d'y aller. */
-    @GameTest(template = EMPTY_STRUCTURE, batch = "stade", timeoutTicks = 600)
+    @GameTest(template = EMPTY_STRUCTURE, batch = "stade", timeoutTicks = 1400)
     public void stadiumIsReadyBeforeTheLastLegend(GameTestHelper helper) throws Exception {
         setup(helper, 2);
         MinecraftServer server = helper.getLevel().getServer();
@@ -244,7 +244,8 @@ public class FullGameTest implements FabricGameTest {
             helper.assertTrue(Parties.legends(prey).size() == 1, "un légendaire sur deux");
         });
         helper.onEachTick(() -> tick(prey, hunter));
-        helper.runAfterDelay(260, () -> {
+        // La pose est étalée sur 30 s, après le chargement des chunks, pour que l'image ne se fige pas.
+        helper.runAfterDelay(1000, () -> {
             boolean ready = ArenaStructure.preparedLevel() != null, hunting = GameManager.hunting() && !GameManager.leaving();
             GameManager.stop(server);
             leave(server, prey, hunter);

@@ -1,6 +1,7 @@
 package io.github.yanney.cobblemonmanhunt.game;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagTypes;
@@ -22,14 +23,16 @@ import java.util.zip.GZIPInputStream;
  * @param pos    trois valeurs par bloc : x, y, z
  * @param state  numéro de chaque bloc dans la palette
  * @param nbt    contenu des blocs qui en ont un (coffre, panneau…), par numéro de bloc
+ * @param order  numéros des blocs dans l'ordre de pose, chunk par chunk
  */
-record ArenaFile(CompoundTag header, short[] pos, short[] state, Map<Integer, CompoundTag> nbt) {
+record ArenaFile(CompoundTag header, short[] pos, short[] state, Map<Integer, CompoundTag> nbt, int[] order) {
 
     int size() {
         return state.length;
     }
 
-    static ArenaFile read(Path path) throws IOException {
+    /** Le stade sera centré sur centerX, centerZ. */
+    static ArenaFile read(Path path, int centerX, int centerZ) throws IOException {
         NbtAccounter free = NbtAccounter.unlimitedHeap();
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(
                 new GZIPInputStream(Files.newInputStream(path), 1 << 16), 1 << 16))) {
@@ -51,8 +54,29 @@ record ArenaFile(CompoundTag header, short[] pos, short[] state, Map<Integer, Co
                 state = new short[count];
                 for (int i = 0; i < count; i++) readBlock(in, free, i, pos, state, nbt);
             }
-            return new ArenaFile(header, pos, state, nbt);
+            return new ArenaFile(header, pos, state, nbt, byChunk(pos, header.getList("size", Tag.TAG_INT), centerX, centerZ));
         }
+    }
+
+    /**
+     * Le fichier range les blocs couche par couche. Posée d'un trait, la première couche fait de l'ombre sur tout
+     * le terrain : le jeu de chaque joueur proche recalcule cette lumière d'un coup et l'image se fige. Chunk par
+     * chunk, ce calcul est réparti sur toute la pose.
+     */
+    private static int[] byChunk(short[] pos, ListTag size, int centerX, int centerZ) {
+        int shiftX = Math.floorMod(centerX - size.getInt(0) / 2, 16), shiftZ = Math.floorMod(centerZ - size.getInt(2) / 2, 16);
+        int rows = (size.getInt(2) + shiftZ >> 4) + 1, chunks = ((size.getInt(0) + shiftX >> 4) + 1) * rows;
+        int count = pos.length / 3;
+        int[] next = new int[chunks + 1];
+        for (int i = 0; i < count; i++) next[chunk(pos, i, shiftX, shiftZ, rows) + 1]++;
+        for (int c = 0; c < chunks; c++) next[c + 1] += next[c];
+        int[] order = new int[count];
+        for (int i = 0; i < count; i++) order[next[chunk(pos, i, shiftX, shiftZ, rows)]++] = i;
+        return order;
+    }
+
+    private static int chunk(short[] pos, int i, int shiftX, int shiftZ, int rows) {
+        return (pos[i * 3] + shiftX >> 4) * rows + (pos[i * 3 + 2] + shiftZ >> 4);
     }
 
     private static void readBlock(DataInputStream in, NbtAccounter free, int i, short[] pos, short[] state,
