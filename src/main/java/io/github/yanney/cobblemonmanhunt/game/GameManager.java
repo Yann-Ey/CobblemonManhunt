@@ -16,6 +16,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -151,6 +152,7 @@ public final class GameManager {
         warnIfArenaMissing(srv);
         SavedGame.remember(srv);
         save(srv);
+        SavedGame.saveWorld(srv);
         return true;
     }
 
@@ -318,7 +320,17 @@ public final class GameManager {
 
     // ---------------------------------------------------------------- stade
 
+    /** Un joueur mort à l'appel du combat réapparaît d'abord : sinon l'écran de combat recouvre l'écran de mort. */
+    static void reviveAll(MinecraftServer server) {
+        for (ServerPlayer p : List.copyOf(server.getPlayerList().getPlayers())) {
+            if (p.isDeadOrDying()) {
+                p.connection.handleClientCommand(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
+            }
+        }
+    }
+
     private static void enterStadium(MinecraftServer srv) {
+        reviveAll(srv);
         ManhuntConfig.GameSettings cfg = ManhuntConfig.get().game;
         ServerPlayer prey = Roles.prey(srv);
         ServerPlayer traitor = Twists.traitor(srv);

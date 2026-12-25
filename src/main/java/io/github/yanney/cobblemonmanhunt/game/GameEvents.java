@@ -16,6 +16,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.level.Level;
 
 import java.util.function.Consumer;
@@ -42,6 +43,10 @@ public final class GameEvents {
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((victim, source, amount) ->
                 !(GameManager.running() && !ManhuntConfig.get().game.playerDamage && victim instanceof ServerPlayer
                         && source.getEntity() instanceof ServerPlayer && source.getEntity() != victim));
+        // Une mort coupe le combat final : personne ne prend de dégâts au stade (sauf /kill et le vide).
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((victim, source, amount) ->
+                !(GameManager.running() && !GameManager.hunting() && victim instanceof ServerPlayer
+                        && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)));
         ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
             if (!(entity instanceof PokemonEntity pokemon)) return;
             // Au tick suivant : un légendaire ou un leurre tout juste créé est alors connu de la partie.

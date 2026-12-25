@@ -183,6 +183,7 @@ public class FullGameTest implements FabricGameTest {
         helper.onEachTick(() -> {
             tick(all);
             duels[0] = Math.max(duels[0], ArenaBattles.remaining());
+            if (GameManager.running() && !GameManager.hunting()) for (ServerPlayer p : all) fallInBattle(helper, p);
             if (caught[0] || ChaseBattles.active() || Parties.list(h1).size() != 1 || !GameManager.hunting()) return;
             helper.assertTrue(Parties.list(prey).size() == 2, "le chassé a volé un Pokémon");
             if (!caught[1]) {
@@ -377,5 +378,14 @@ public class FullGameTest implements FabricGameTest {
         player.teleportTo(helper.getLevel(), at.x, at.y, at.z, 0f, 0f);
         player.setInvulnerable(true);
         return player;
+    }
+
+    /** Une chute mortelle en plein combat du stade ne doit pas tuer : le combat serait coupé. */
+    private static void fallInBattle(GameTestHelper helper, ServerPlayer p) {
+        if (BattleRegistry.getBattleByParticipatingPlayer(p) == null) return;
+        p.setInvulnerable(false);
+        p.hurt(p.damageSources().fall(), 1000);
+        p.setInvulnerable(true);
+        helper.assertTrue(p.isAlive(), "personne ne doit mourir au stade");
     }
 }

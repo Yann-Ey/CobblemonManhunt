@@ -1,6 +1,7 @@
 package io.github.yanney.cobblemonmanhunt.gametest;
 
 import com.mojang.authlib.GameProfile;
+import io.github.yanney.cobblemonmanhunt.game.ArenaZone;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.core.BlockPos;
@@ -17,6 +18,7 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.Vec3;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -63,9 +65,16 @@ public class StadiumSpawnGameTest implements FabricGameTest {
             before.connection.handleClientCommand(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
             ServerPlayer back = server.getPlayerList().getPlayer(id);
             helper.assertTrue(back.isAlive() && back.getY() == ground, "réapparition sous le stade : " + back.getY());
+            Vec3 under = ArenaZone.groundUnder(level, corner.offset(4, 31, 4));
+            helper.assertTrue(under != null && under.y == ground, "un légendaire va sous le stade, pas sur son toit : " + under);
+            helper.assertTrue(ArenaZone.groundUnder(level, corner.offset(20, 31, 4)) == null, "à côté du stade, rien ne change");
+            ArenaZone.load(server);
+            helper.assertTrue(ArenaZone.noSpawn(level, corner.offset(4, 25, 4)), "rien n'apparaît dans le stade");
+            helper.assertFalse(ArenaZone.noSpawn(level, corner.offset(4, 1, 4)), "sous le stade, les apparitions continuent");
             for (ServerPlayer p : List.of(first, back)) server.getPlayerList().remove(p);
         } finally {
             Files.deleteIfExists(zone);
+            ArenaZone.load(server);
             level.setDefaultSpawnPos(oldSpawn, oldAngle);
             level.getGameRules().getRule(GameRules.RULE_SPAWN_RADIUS).set(radius, server);
         }
