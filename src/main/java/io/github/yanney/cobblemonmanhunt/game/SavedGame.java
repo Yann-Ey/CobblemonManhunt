@@ -68,6 +68,14 @@ final class SavedGame {
         }
     }
 
+    /**
+     * Enregistre le monde et les joueurs, comme Minecraft le fait seul toutes les 5 minutes. Sans ça, une coupure en
+     * début de partie rend la partie mais pas les objets que le mod vient de donner.
+     */
+    static void saveWorld(MinecraftServer server) {
+        server.saveEverything(true, false, false);
+    }
+
     /** Lit la partie coupée et la met en pause ; null s'il n'y en a pas, ou si le fichier est illisible. */
     static JsonObject read(MinecraftServer server) {
         clear();

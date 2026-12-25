@@ -151,6 +151,7 @@ public final class GameManager {
         warnIfArenaMissing(srv);
         SavedGame.remember(srv);
         save(srv);
+        SavedGame.saveWorld(srv);
         return true;
     }
 
