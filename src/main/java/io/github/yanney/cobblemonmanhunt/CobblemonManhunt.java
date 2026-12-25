@@ -40,6 +40,7 @@ public class CobblemonManhunt implements ModInitializer {
         ArenaStructure.register();
         ServerLifecycleEvents.SERVER_STARTED.register(GameManager::restore);
         ServerLifecycleEvents.SERVER_STOPPING.register(GameManager::shutdown);
+        PlayerSaves.register();
         LOGGER.info("Cobblemon Manhunt chargé");
     }
 }

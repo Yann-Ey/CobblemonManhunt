@@ -3,6 +3,7 @@
   "package": "io.github.yanney.cobblemonmanhunt.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "MinecraftServerAccessor",
     "NaturalSpawnerMixin"
   ],
   "injectors": {
