@@ -206,6 +206,9 @@ public final class Legends {
         if (level.getChunkSource().getChunkNow(chunk.x, chunk.z) == null || !level.isPositionEntityTicking(spot)) return;
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, spot.getX(), spot.getZ());
         spot = new BlockPos(spot.getX(), y, spot.getZ());
+        // Le stade est collé dès l'avant-dernier légendaire : le point le plus haut peut être son toit.
+        Vec3 under = ArenaZone.groundUnder(level, spot);
+        if (under != null) spot = BlockPos.containing(under);
         spawnEntity();
         grounded = true;
     }

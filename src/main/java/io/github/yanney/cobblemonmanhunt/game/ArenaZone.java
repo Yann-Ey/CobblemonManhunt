@@ -24,7 +24,7 @@ import java.nio.file.Path;
  * bloc le plus haut du point de départ : une fois le stade collé au-dessus, c'est son toit. Ce joueur est
  * redescendu sur le terrain, sous le stade.
  */
-record ArenaZone(String dimension, BlockPos min, Vec3i size) {
+public record ArenaZone(String dimension, BlockPos min, Vec3i size) {
     /** Distance de recherche d'un sol autour du point d'apparition. */
     private static final int SEARCH_RADIUS = 16;
 
@@ -77,10 +77,7 @@ record ArenaZone(String dimension, BlockPos min, Vec3i size) {
     }
 
     private static void moveBelow(ServerPlayer player) {
-        ArenaZone zone = read(player.server);
-        if (zone == null || !zone.contains(player)) return;
-        ServerLevel level = player.serverLevel();
-        Vec3 ground = zone.groundNear(level, player.blockPosition());
+        Vec3 ground = groundUnder(player.serverLevel(), player.blockPosition());
         if (ground == null) return;
         // Pendant une réapparition, la connexion tient encore l'ancien joueur : teleportTo ne déplacerait que lui.
         player.moveTo(ground.x, ground.y, ground.z, player.getYRot(), player.getXRot());
@@ -88,10 +85,15 @@ record ArenaZone(String dimension, BlockPos min, Vec3i size) {
         player.fallDistance = 0;
     }
 
-    private boolean contains(ServerPlayer player) {
+    /** Le sol sous le stade si ce point est dans le stade ou sur son toit ; null sinon, ou s'il n'y a pas de sol sec. */
+    public static Vec3 groundUnder(ServerLevel level, BlockPos at) {
+        ArenaZone zone = read(level.getServer());
+        return zone == null || !zone.contains(level, at) ? null : zone.groundNear(level, at);
+    }
+
+    private boolean contains(ServerLevel level, BlockPos at) {
         ResourceLocation id = ResourceLocation.tryParse(dimension);
-        if (id == null || player.level().dimension() != ResourceKey.create(Registries.DIMENSION, id)) return false;
-        BlockPos at = player.blockPosition();
+        if (id == null || level.dimension() != ResourceKey.create(Registries.DIMENSION, id)) return false;
         return at.getY() >= min.getY()
                 && at.getX() >= min.getX() && at.getX() < min.getX() + size.getX()
                 && at.getZ() >= min.getZ() && at.getZ() < min.getZ() + size.getZ();
