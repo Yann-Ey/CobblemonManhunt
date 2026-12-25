@@ -35,7 +35,8 @@ Un spectateur ou un joueur sans Pokémon ne doit jamais être mis dans un combat
 - Un joueur mort à l'appel du combat final réapparaît avant (`GameManager.reviveAll`), sinon le combat démarre par-dessus son écran de mort.
 
 ## Enregistrement toutes les 30 s (2026-12-25)
-- Minecraft n'enregistre joueurs et progression que toutes les 5 min, mais les blocs et coffres en continu. `PlayerSaves` enregistre donc joueurs et données du monde (`SavedData`) toutes les 30 s, comme Cobblemon ses équipes.
-- Ne pas appeler `saveEverything` à la place : il réécrit aussi les entités et les chunks, d'où des à-coups.
-- En solo, l'inventaire de l'hôte est relu dans `level.dat`, pas dans `playerdata` : `PlayerList.saveAll()` seul ne suffit pas.
-- Restent à 5 min : les objets posés au sol et les autres entités. Mettre le jeu en pause en solo enregistre tout.
+- Minecraft n'enregistre les joueurs que toutes les 5 min, mais les blocs et coffres en continu. `PlayerSaves` enregistre donc les joueurs toutes les 30 s, comme Cobblemon ses équipes.
+- Les fichiers sont écrits hors du fil du jeu : sur le PC de Yann, `PlayerList.saveAll()` y prenait 41 ms en général, une fois 1,1 s. Attendre la fin de l'écriture (`writing.join()`) avant que Minecraft n'écrive les mêmes.
+- Ne pas appeler `saveEverything` à la place : il réécrit aussi les entités et les chunks.
+- En solo, l'inventaire de l'hôte est relu dans `level.dat`, pas dans `playerdata`.
+- Restent à 5 min : succès, statistiques, objets posés au sol et autres entités. Mettre le jeu en pause en solo enregistre tout.
