@@ -27,6 +27,18 @@ import java.nio.file.Path;
 public record ArenaZone(String dimension, BlockPos min, Vec3i size) {
     /** Distance de recherche d'un sol autour du point d'apparition. */
     private static final int SEARCH_RADIUS = 16;
+    /** Le stade du monde ouvert, gardé en mémoire : consulté à chaque apparition de créature. */
+    private static ArenaZone current;
+
+    /** Au lancement du monde. */
+    public static void load(MinecraftServer server) {
+        current = read(server);
+    }
+
+    /** Aucune créature ni Pokémon sauvage n'apparaît dans le stade : ils gêneraient la finale. */
+    public static boolean noSpawn(ServerLevel level, BlockPos at) {
+        return current != null && current.contains(level, at);
+    }
 
     private static Path file(MinecraftServer server) {
         return server.getWorldPath(LevelResource.ROOT).resolve(CobblemonManhunt.MOD_ID).resolve("stade.json");
@@ -41,6 +53,7 @@ public record ArenaZone(String dimension, BlockPos min, Vec3i size) {
         o.addProperty("sizeX", size.getX());
         o.addProperty("sizeY", size.getY());
         o.addProperty("sizeZ", size.getZ());
+        current = new ArenaZone(level.dimension().location().toString(), min, size);
         Path file = file(level.getServer());
         try {
             Files.createDirectories(file.getParent());

@@ -68,9 +68,13 @@ public class StadiumSpawnGameTest implements FabricGameTest {
             Vec3 under = ArenaZone.groundUnder(level, corner.offset(4, 31, 4));
             helper.assertTrue(under != null && under.y == ground, "un légendaire va sous le stade, pas sur son toit : " + under);
             helper.assertTrue(ArenaZone.groundUnder(level, corner.offset(20, 31, 4)) == null, "à côté du stade, rien ne change");
+            ArenaZone.load(server);
+            helper.assertTrue(ArenaZone.noSpawn(level, corner.offset(4, 25, 4)), "rien n'apparaît dans le stade");
+            helper.assertFalse(ArenaZone.noSpawn(level, corner.offset(4, 1, 4)), "sous le stade, les apparitions continuent");
             for (ServerPlayer p : List.of(first, back)) server.getPlayerList().remove(p);
         } finally {
             Files.deleteIfExists(zone);
+            ArenaZone.load(server);
             level.setDefaultSpawnPos(oldSpawn, oldAngle);
             level.getGameRules().getRule(GameRules.RULE_SPAWN_RADIUS).set(radius, server);
         }

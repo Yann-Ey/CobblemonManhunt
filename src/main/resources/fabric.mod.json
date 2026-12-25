@@ -13,6 +13,9 @@
     "main": ["io.github.yanney.cobblemonmanhunt.CobblemonManhunt"],
     "client": ["io.github.yanney.cobblemonmanhunt.client.CobblemonManhuntClient"]
   },
+  "mixins": [
+    "cobblemonmanhunt.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=0.16.0",
     "minecraft": "~1.21.1",
