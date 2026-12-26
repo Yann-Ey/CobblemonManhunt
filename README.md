@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo.png" width="256" alt="Logo de Cobblemon Manhunt">
+</p>
+
 # Cobblemon Manhunt
 
 Mod Fabric 1.21.1 pour une vidéo : une **chasse à l'homme Pokémon**. Un joueur doit réunir 6 légendaires pendant que ses amis, la **Team Rocket**, le traquent. **Un seul combat perdu contre un chasseur et c'est fini.**
